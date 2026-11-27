@@ -1,0 +1,626 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Geografia — diagnoza wiedzy</title>
+<meta name="robots" content="noindex, nofollow">
+<style>
+:root { color-scheme:light; --ink:#172c2c; --muted:#496363; --teal:#075c56; --teal-dark:#034741; --paper:#faf9f3; --line:#cad8d4; --light:#eaf4ee; --white:#fff; --accent:#f4d894}
+
+* { box-sizing:border-box}
+body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.52 system-ui,-apple-system,"Segoe UI",sans-serif}
+button,textarea { font:inherit}
+button { cursor:pointer}
+button:disabled { cursor:default; opacity:.55}
+button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible { outline:3px solid #a76812; outline-offset:3px}
+h1,h2,h3,p,figure { margin-top:0}
+h1,h2 { line-height:1.14; letter-spacing:-.028em}
+h1 { margin-bottom:.6rem; font-size:clamp(2.05rem,7vw,3.55rem)}
+h2 { font-size:clamp(1.45rem,4.8vw,2.08rem); margin-bottom:.56rem}
+h3 { font-size:1.03rem; margin-bottom:.35rem}
+p { margin-bottom:1rem}
+.shell { width:min(100% - 2rem,760px); margin-inline:auto}
+.top { padding-top:1.25rem; display:flex; justify-content:space-between; align-items:center; gap:.75rem}
+.brand { font-weight:800; letter-spacing:.015em}
+.brand span { display:inline-grid; place-items:center; margin-right:.4rem; width:1.8rem; height:1.8rem; border:1px solid #9bbfb1; border-radius:50%; color:var(--teal); font-size:1.17rem}
+.language { padding:.35rem .7rem; min-height:44px; border:1px solid var(--line); border-radius:8px; color:var(--ink); background:var(--white); white-space:nowrap}
+.language[aria-pressed=true] { background:var(--light)}
+main { padding:1.15rem 0 3rem}
+.card { padding:clamp(1.05rem,4vw,2.15rem); background:var(--white); border:1px solid var(--line); border-radius:18px; box-shadow:0 8px 24px #172c2c0b}
+.hero { background:radial-gradient(ellipse at top right,#daece0 0%,transparent 64%),var(--white); position:relative}
+.subtitle { color:var(--muted); font-size:1.07rem}
+.translation { display:block; color:var(--muted); font-size:.92em; margin-top:.18rem}
+.prompt-ru { color:var(--muted); margin-bottom:.9rem}
+.pill { background:#f7e7bd; color:#453608; border-radius:20px; padding:.27rem .72rem; font-weight:720; font-size:.85rem; display:inline-block; margin-bottom:1rem}
+.steps { margin:1rem 0 1.25rem; padding-left:1.25rem}
+.steps li { padding-left:.12rem; margin:.5rem 0}
+.primary,.secondary { border-radius:9px; padding:.64rem .94rem; min-height:46px; font-weight:720; text-align:center}
+.primary { border:1px solid var(--teal); color:var(--white); background:var(--teal)}
+.primary:hover:not(:disabled) { background:var(--teal-dark)}
+.secondary { background:var(--white); color:var(--teal-dark); border:1px solid var(--line)}
+.secondary:hover:not(:disabled) { background:var(--light)}
+.link-button { padding:.52rem .2rem; border:0; background:transparent; text-decoration:underline; text-underline-offset:.15em; color:var(--teal-dark); min-height:44px}
+.row { display:flex; gap:.65rem; flex-wrap:wrap; align-items:center}
+.navigation { justify-content:space-between; margin-top:1.25rem}
+.question-footer { margin-top:1rem; text-align:center}
+.small { font-size:.86rem; color:var(--muted)}
+.progress-label { display:flex; justify-content:space-between; gap:1rem; align-items:start; color:var(--muted); font-size:.84rem; font-weight:650}
+.progress-label span:last-child { text-align:right}
+progress { width:100%; height:10px; display:block; border:none; border-radius:20px; margin:.38rem 0 1.2rem; background:#e0ede7; accent-color:var(--teal)}
+progress::-webkit-progress-bar { background:#e0ede7; border-radius:20px}
+progress::-webkit-progress-value { background:var(--teal); border-radius:20px}
+progress::-moz-progress-bar { background:var(--teal); border-radius:20px}
+.options { display:grid; gap:.55rem; margin-top:.9rem; border:0; padding:0; min-width:0}
+.option { display:flex; align-items:start; gap:.7rem; border:1px solid var(--line); padding:.66rem .82rem; border-radius:10px; cursor:pointer}
+.option:hover { background:#f6faf8}
+.option:has(input:checked) { background:var(--light); border-color:var(--teal)}
+input[type=radio],input[type=checkbox] { width:1.2rem; height:1.2rem; flex:0 0 auto; margin:.13rem 0 0; accent-color:var(--teal)}
+.option .translation { margin-top:0}
+.unknown { background:#f7f8f6}
+.confidence { display:flex; align-items:start; gap:.55rem; margin-top:1rem; padding:.22rem 0; cursor:pointer; font-size:.9rem}
+.confidence:has(input:disabled) { opacity:.62; cursor:default}
+.written { display:grid; gap:.6rem; margin-top:1rem}
+.written button { justify-self:start}
+.written button[aria-pressed=true] { background:var(--light); border-color:var(--teal)}
+textarea { width:100%; min-height:6.6rem; padding:.7rem .8rem; border-radius:9px; border:1px solid var(--line); background:#fcfdfc; color:var(--ink); resize:vertical}
+textarea#report-text { min-height:12rem; font-family:ui-monospace,monospace; font-size:.83rem}
+textarea:disabled { opacity:.6}
+.stimulus { border:1px solid var(--line); border-radius:10px; background:#f7faf7; padding:.72rem; margin:.75rem 0}
+.stimulus figcaption { font-size:.88rem; font-weight:700; margin-bottom:.5rem}
+.stimulus table { width:100%; border-collapse:collapse; font-size:.88rem}
+.stimulus th,.stimulus td { padding:.35rem .27rem; text-align:center; border-bottom:1px solid var(--line)}
+.stimulus tbody tr:last-child>* { border:0}
+.stimulus thead span { display:block; font-weight:400}
+.map-grid { display:grid; grid-template-columns:repeat(3,1fr); width:min(100%,290px); margin-inline:auto; background:#fbfcfa; border-top:1px solid var(--line); border-left:1px solid var(--line)}
+.map-grid span { display:grid; place-content:center; min-height:37px; border-right:1px solid var(--line); border-bottom:1px solid var(--line)}
+.map-grid .pin { font-weight:800}
+.map-grid .focus-pin { background:#dfefe6; color:var(--teal-dark)}
+.map-grid .north { font-size:.82rem; color:var(--teal-dark)}
+.legend-layout { display:flex; gap:1rem; align-items:center; flex-wrap:wrap}
+.map-signs { font-size:1.24rem; font-weight:780}
+.legend { font-size:.85rem}
+.checks { list-style:none; padding:0; margin:.9rem 0 1.3rem}
+.checks li { padding:.6rem 0; border-top:1px solid var(--line)}
+.checks strong,.checks .small { display:block}
+.notice { border-left:3px solid #a96715; background:#fff7e0; padding:.55rem .7rem; font-size:.88rem; margin-top:.9rem}
+.mute { color:var(--muted)}
+details { margin:.9rem 0}
+summary { cursor:pointer; color:var(--teal-dark); font-weight:690; margin-bottom:.65rem}
+.sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; border:0}
+[hidden],body.polish-only .ru { display:none!important}
+#status:empty { display:none}
+#status { margin-top:.55rem}
+.storage-note { margin-top:.95rem; margin-bottom:0}
+html { scroll-padding-top:1rem}
+
+@media(max-width:400px) { .shell { width:calc(100% - 1.1rem)}
+.card { border-radius:12px}
+.stimulus table { font-size:.8rem}
+.navigation { gap:.45rem}
+.navigation button { padding-inline:.65rem}
+.top { padding-inline:.15rem}
+}
+</style>
+</head>
+<body>
+<header class="shell top"><div class="brand"><span aria-hidden="true">✧</span>Geografia</div><button id="language" type="button" class="language" aria-pressed="true" aria-label="Pokaż polski i rosyjski">PL + RU</button></header>
+<main id="main" class="shell" tabindex="-1"><noscript><div class="card">Otwórz pobrany plik w przeglądarce z włączoną obsługą JavaScript. / Откройте скачанный файл в браузере с включённым JavaScript.</div></noscript></main>
+<script>
+const blocks = [
+  ['Po co nam geografia?', 'Зачем нужна география?'],
+  ['Mapa i orientacja', 'Карта и ориентирование'],
+  ['Ziemia i jej położenie', 'Земля и географическое положение'],
+  ['Pogoda, klimat i woda', 'Погода, климат и вода'],
+  ['Afryka na mapie i w przyrodzie', 'Африка на карте и её природа'],
+  ['Ludzie, przyroda i gospodarka', 'Люди, природа и хозяйство']
+];
+
+const choice = (id, block, pl, ru, options, correct, stimulus) =>
+  ({id, block, pl, ru, options, correct, stimulus});
+const written = (id, block, pl, ru, review, stimulus) =>
+  ({id, block, pl, ru, review, stimulus});
+
+const routeGrid = `<figure class="stimulus"><figcaption>Plan okolicy <span class="ru">/ План района</span></figcaption>
+<div class="map-grid" role="img" aria-label="Północ u góry. A leży w środku, B nad A, C po prawej stronie A, D pod A.">
+  <span class="north">↑ N</span><span class="pin">B</span><span></span>
+  <span></span><span class="pin focus-pin">A</span><span class="pin">C</span>
+  <span></span><span class="pin">D</span><span></span>
+</div></figure>`;
+
+const mapLegend = `<figure class="stimulus"><figcaption>Fragment mapy i legenda <span class="ru">/ Фрагмент карты и легенда</span></figcaption>
+<div class="legend-layout"><div class="map-signs" aria-label="A: trójkąt; B: koło; C: podwójna fala">A ▲ &nbsp; B ● &nbsp; C ≋</div><div class="legend">▲ szczyt <span class="ru">/ вершина</span><br>● miejscowość <span class="ru">/ населённый пункт</span><br>≋ rzeka <span class="ru">/ река</span></div></div></figure>`;
+
+const rainTable = `<figure class="stimulus"><figcaption>Średnie wartości z wielu lat <span class="ru">/ Средние значения за много лет</span></figcaption>
+<table><thead><tr><th scope="col">Miejsce<span class="ru">Место</span></th><th scope="col">Średnia temperatura roczna<span class="ru">Среднегодовая температура</span></th><th scope="col">Opady w roku<span class="ru">Осадки за год</span></th></tr></thead>
+<tbody><tr><th scope="row">A</th><td>26 °C</td><td>1 800 mm</td></tr><tr><th scope="row">B</th><td>27 °C</td><td>120 mm</td></tr></tbody></table></figure>`;
+
+const townTable = `<figure class="stimulus"><figcaption>Dwa obszary <span class="ru">/ Две территории</span></figcaption>
+<table><thead><tr><th scope="col">Obszar<span class="ru">Территория</span></th><th scope="col">Powierzchnia<span class="ru">Площадь</span></th><th scope="col">Mieszkańcy<span class="ru">Жители</span></th></tr></thead>
+<tbody><tr><th scope="row">A</th><td>20 km²</td><td>4 000</td></tr><tr><th scope="row">B</th><td>10 km²</td><td>3 000</td></tr></tbody></table></figure>`;
+
+const questions = [
+  choice('A1', 0, 'Które pytanie najlepiej pokazuje, czym zajmuje się geografia?', 'Какой вопрос лучше всего показывает, чем занимается география?', [
+    ['Dlaczego w jednych miejscach miasta są duże, a w innych małe?', 'Почему в одних местах города большие, а в других маленькие?'],
+    ['Jak odmienia się słowo „miasto”?', 'Как склоняется слово «город»?'],
+    ['Z czego zbudowane są komórki człowieka?', 'Из чего состоят клетки человека?']
+  ], 0),
+  choice('A2', 0, 'Która para to kolejno kontynent i państwo?', 'В какой паре сначала указан материк, а затем страна?', [
+    ['Polska i Warszawa', 'Польша и Варшава'], ['Afryka i Kenia', 'Африка и Кения'], ['Azja i Europa', 'Азия и Европа']
+  ], 1),
+  choice('A3', 0, 'Który element krajobrazu powstał dzięki działalności człowieka?', 'Какой элемент ландшафта появился благодаря деятельности человека?', [
+    ['Dolina rzeczna', 'Речная долина'], ['Piaszczysta wydma', 'Песчаная дюна'], ['Droga przez las', 'Дорога через лес']
+  ], 2),
+  choice('A4', 0, 'Masz wybrać boisko, z którego da się korzystać po ulewie. Która informacja najbardziej pomoże ci w wyborze?', 'Нужно выбрать поле, на котором можно играть после ливня. Какая информация сильнее всего поможет выбрать?', [
+    ['Czy na boisku zwykle stoją kałuże po deszczu', 'Остаются ли обычно на поле лужи после дождя'],
+    ['Co oznacza nazwa ulicy obok boiska', 'Что означает название улицы рядом с полем'],
+    ['Ile osób oglądało mecz w ostatni weekend', 'Сколько человек смотрело матч в прошлые выходные']
+  ], 0),
+  written('A5', 0, 'Podaj jedną korzyść i jedno zagrożenie związane z mieszkaniem blisko rzeki.', 'Назови одну пользу и одну опасность жизни рядом с рекой.', 'Korzyść: np. dostęp do wody, transport lub nawadnianie. Zagrożenie: np. powódź, zalanie lub erozja brzegu.'),
+
+  choice('B1', 1, 'Stoisz w punkcie A. Który punkt leży na wschód od ciebie?', 'Ты стоишь в точке A. Какая точка находится к востоку от тебя?', [
+    ['B', 'B'], ['C', 'C'], ['D', 'D']
+  ], 1, routeGrid),
+  choice('B2', 1, 'Korzystając z legendy, wskaż literę przy symbolu rzeki.', 'По легенде карты найди букву рядом со знаком реки.', [
+    ['A', 'A'], ['B', 'B'], ['C', 'C']
+  ], 2, mapLegend),
+  choice('B3', 1, 'Na mapie 1 cm odpowiada 20 km w terenie. Ile kilometrów odpowiada odcinkowi 3 cm?', 'На карте 1 см соответствует 20 км на местности. Сколько километров на местности соответствуют отрезку 3 см на карте?', [
+    ['60 km', '60 км'], ['23 km', '23 км'], ['6 km', '6 км']
+  ], 0),
+  choice('B4', 1, 'Chcesz zobaczyć, gdzie w Afryce w ciągu roku spada najwięcej deszczu. Która mapa ci pomoże?', 'Ты хочешь узнать, где в Африке за год выпадает больше всего дождя. Какая карта поможет?', [
+    ['Mapa granic państw', 'Карта границ государств'], ['Mapa rocznej sumy opadów', 'Карта годового количества осадков'], ['Mapa dróg i kolei', 'Карта дорог и железных дорог']
+  ], 1),
+  choice('B5', 1, 'Na mapie fizycznej kolor punktu A odpowiada według legendy wysokości 0–200 m n.p.m. Co możesz odczytać z tego koloru?', 'На физической карте цвет точки A по легенде соответствует высоте 0–200 м над уровнем моря. Что можно узнать по этому цвету?', [
+    ['Temperaturę w punkcie A', 'Температуру в точке A'], ['Liczbę mieszkańców punktu A', 'Число жителей в точке A'],
+    ['Przedział wysokości punktu A nad poziomem morza', 'Диапазон высоты точки A над уровнем моря']
+  ], 2),
+  choice('B6', 1, 'Południk 0° jest punktem odniesienia dla której współrzędnej?', 'Нулевой меридиан служит началом отсчёта для какой координаты?', [
+    ['Długości geograficznej', 'Географической долготы'], ['Szerokości geograficznej', 'Географической широты'], ['Wysokości nad poziomem morza', 'Высоты над уровнем моря']
+  ], 0),
+
+  choice('C1', 2, 'Na jakie półkule równik dzieli Ziemię?', 'На какие полушария экватор делит Землю?', [
+    ['Zachodnią i wschodnią', 'Западное и Восточное'], ['Północną i zachodnią', 'Северное и Западное'], ['Północną i południową', 'Северное и Южное']
+  ], 2),
+  choice('C2', 2, 'Który punkt leży bliżej równika?', 'Какая точка находится ближе к экватору?', [
+    ['Punkt na 40°N', 'Точка на 40° с. ш.'], ['Punkt na 10°N', 'Точка на 10° с. ш.'], ['Oba są tak samo daleko', 'Обе на одинаковом расстоянии']
+  ], 1),
+  choice('C3', 2, 'Punkt ma współrzędne 12°S i 20°E. Na których półkulach leży?', 'Координаты точки 12° ю. ш. и 20° в. д. В каких полушариях она находится?', [
+    ['Na południowej i wschodniej', 'В Южном и Восточном'], ['Na północnej i wschodniej', 'В Северном и Восточном'], ['Na południowej i zachodniej', 'В Южном и Западном']
+  ], 0),
+  choice('C4', 2, 'Co jest główną przyczyną tego, że w tym samym miejscu po dniu następuje noc?', 'Какова главная причина того, что в одном и том же месте на смену дню приходит ночь?', [
+    ['Ruch Księżyca wokół Ziemi', 'Движение Луны вокруг Земли'], ['Ruch Ziemi wokół Słońca', 'Движение Земли вокруг Солнца'], ['Obrót Ziemi wokół własnej osi', 'Вращение Земли вокруг своей оси']
+  ], 2),
+  choice('C5', 2, 'Dlaczego w Polsce w czerwcu dni są zwykle dłuższe niż w grudniu?', 'Почему в Польше в июне дни обычно длиннее, чем в декабре?', [
+    ['Latem Ziemia obraca się szybciej niż zimą', 'Летом Земля вращается быстрее, чем зимой'],
+    ['W czerwcu półkula północna jest nachylona w stronę Słońca', 'В июне Северное полушарие наклонено в сторону Солнца'],
+    ['W czerwcu Słońce świeci jaśniej na całej Ziemi', 'В июне Солнце светит ярче на всей Земле']
+  ], 1),
+
+  choice('D1', 3, 'Które zdanie opisuje klimat?', 'Какое утверждение описывает климат?', [
+    ['W tym regionie zimy są zazwyczaj chłodne i wilgotne', 'В этом регионе зимы обычно холодные и влажные'],
+    ['Jutro rano w Piasecznie będzie mgła', 'Завтра утром в Пясечно будет туман'],
+    ['Wczoraj po południu padał deszcz', 'Вчера после обеда шёл дождь']
+  ], 0),
+  choice('D2', 3, 'Która para wielkości pomaga określić, czy miejsce jest ciepłe i wilgotne?', 'Какая пара показателей помогает понять, тёплое и влажное ли это место?', [
+    ['Wysokość i odległość od stolicy', 'Высота и расстояние до столицы'],
+    ['Temperatura i ilość opadów', 'Температура и количество осадков'],
+    ['Długość rzek i liczba jezior', 'Длина рек и количество озёр']
+  ], 1),
+  choice('D3', 3, 'Które miejsce dostaje średnio mniej opadów w roku?', 'В каком месте в среднем выпадает меньше осадков за год?', [
+    ['Miejsce A', 'Место A'], ['W obu jest tyle samo', 'В обоих одинаково'], ['Miejsce B', 'Место B']
+  ], 2, rainTable),
+  written('D4', 3, 'Napisz, dlaczego w pobliżu równika jest na ogół cieplej niż w pobliżu biegunów.', 'Напиши, почему возле экватора обычно теплее, чем возле полюсов.', 'Promienie padają bliżej pionu, energia przypada na mniejszą powierzchnię. Odpowiedź „jest bliżej Słońca” wymaga poprawy.'),
+  choice('D5', 3, 'Ta sama wiązka światła pada na ziemię najpierw prawie prosto, a potem pod małym kątem. Kiedy jej energia rozkłada się na mniejszej powierzchni?', 'Один и тот же пучок света падает на землю сначала почти прямо, а потом под малым углом. Когда его энергия распределяется по меньшей площади?', [
+    ['Gdy pada prawie prosto', 'Когда падает почти прямо'], ['Gdy pada pod małym kątem', 'Когда падает под малым углом'], ['W obu przypadkach tak samo', 'В обоих случаях одинаково']
+  ], 0),
+  choice('D6', 3, 'Co może się stać z parą wodną, gdy wilgotne powietrze się ochładza?', 'Что может произойти с водяным паром, когда влажный воздух остывает?', [
+    ['Para wodna zawsze zostaje niewidoczna', 'Водяной пар всегда остаётся невидимым'],
+    ['Ochłodzenie natychmiast usuwa wodę z powietrza', 'При охлаждении вода сразу исчезает из воздуха'],
+    ['Część pary może zmienić się w drobne kropelki wody', 'Часть пара может превратиться в крошечные капли воды']
+  ], 2),
+
+  choice('E1', 4, 'Równik przecina Afrykę. Co z tego wynika?', 'Экватор пересекает Африку. Что из этого следует?', [
+    ['Cała Afryka leży na półkuli północnej', 'Вся Африка лежит в Северном полушарии'],
+    ['Afryka leży na półkuli północnej i południowej', 'Африка лежит в Северном и Южном полушариях'],
+    ['Cała Afryka leży na półkuli południowej', 'Вся Африка лежит в Южном полушарии']
+  ], 1),
+  choice('E2', 4, 'Który ocean leży na zachód od Afryki?', 'Какой океан находится к западу от Африки?', [
+    ['Ocean Indyjski', 'Индийский океан'], ['Ocean Spokojny', 'Тихий океан'], ['Ocean Atlantycki', 'Атлантический океан']
+  ], 2),
+  choice('E3', 4, 'Która kolejność najlepiej pasuje do podróży z wilgotnych okolic równika na północ w stronę Sahary?', 'Какая последовательность лучше всего подходит для пути из влажных районов у экватора на север, в сторону Сахары?', [
+    ['Wilgotny las → sawanna → pustynia', 'Влажный лес → саванна → пустыня'],
+    ['Pustynia → sawanna → wilgotny las', 'Пустыня → саванна → влажный лес'],
+    ['Sawanna → pustynia → wilgotny las', 'Саванна → пустыня → влажный лес']
+  ], 0),
+  choice('E4', 4, 'Dlaczego w wielu miejscach w pobliżu równika często pada?', 'Почему во многих местах возле экватора часто идут дожди?', [
+    ['Suche powietrze opada i się ogrzewa', 'Сухой воздух опускается и нагревается'],
+    ['Ciepłe, wilgotne powietrze unosi się i ochładza', 'Тёплый влажный воздух поднимается и охлаждается'],
+    ['Ziemia obraca się tam wolniej', 'Земля там вращается медленнее']
+  ], 1),
+  written('E5', 4, 'W dwóch miejscach Afryki jest podobnie ciepło. W jednym pada często, a w drugim bardzo rzadko. Wyjaśnij, jak ta różnica może wpłynąć na roślinność.', 'В двух местах Африки примерно одинаково тепло. В одном дожди частые, а в другом очень редкие. Объясни, как эта разница может повлиять на растительность.', 'Mniej wody zwykle oznacza rzadszą roślinność i więcej gatunków przystosowanych do suszy; przy częstych deszczach może rozwinąć się gęsta roślinność.'),
+
+  choice('F1', 5, 'W którym obszarze jest więcej mieszkańców na 1 km²?', 'На какой территории больше жителей на 1 км²?', [
+    ['W obszarze A', 'На территории A'], ['W obu tyle samo', 'На обеих одинаково'], ['W obszarze B', 'На территории B']
+  ], 2, townTable),
+  choice('F2', 5, 'Wilgotny wiatr wieje latem od oceanu w stronę lądu. Co może to oznaczać dla upraw ryżu potrzebujących dużo wody?', 'Летом влажный ветер дует с океана на сушу. Что это может означать для выращивания риса, которому нужно много воды?', [
+    ['Wiatr może przynieść deszcz, który dostarczy wodę uprawom', 'Ветер может принести дождь, который даст посевам воду'],
+    ['Wiatr zawsze sprawi, że zabraknie wody', 'Ветер всегда приводит к нехватке воды'],
+    ['Kierunek wiatru wyznacza długość dnia', 'Направление ветра определяет длину дня']
+  ], 0),
+  choice('F3', 5, 'W których miejscach na Ziemi często występują silne trzęsienia ziemi?', 'В каких местах Земли часто происходят сильные землетрясения?', [
+    ['Na równiku, bez względu na budowę Ziemi', 'На экваторе независимо от строения Земли'],
+    ['W pobliżu granic płyt tektonicznych', 'Вблизи границ тектонических плит'],
+    ['Głównie tam, gdzie rośnie las równikowy', 'В основном там, где растёт экваториальный лес']
+  ], 1),
+  written('F4', 5, 'W rejonie Sahelu deszcze przyszły później niż zwykle. Podaj jeden możliwy skutek dla rolników i wyjaśnij dlaczego.', 'В районе Сахеля дожди пришли позже обычного. Назови одно возможное последствие для фермеров и объясни почему.', 'Np. opóźnienie siewu lub mniejsze plony: mało wody w okresie wzrostu. Dopuszczalny jest też brak paszy dla zwierząt wraz z przyczyną.'),
+  written('F5', 5, 'Na zboczu o żyznej glebie wycięto las. Co może stać się z glebą podczas ulewy i dlaczego?', 'На склоне с плодородной почвой вырубили лес. Что может произойти с почвой во время ливня и почему?', 'Woda może zmyć część gleby, gdy spływa po zboczu. Roślinność osłania grunt, a korzenie pomagają go utrzymać.')
+];
+
+const probes = [
+  {after: ['A2','A3'], question: choice('P1', 0, 'Warszawa leży w Polsce, a Polska leży w Europie. Które z tych miejsc jest miastem?', 'Варшава находится в Польше, а Польша — в Европе. Какое из этих мест является городом?', [
+    ['Polska', 'Польша'], ['Warszawa', 'Варшава'], ['Europa', 'Европа']
+  ], 1)},
+  {after: ['B1','B2','B4','B5'], question: choice('P2', 1, 'Północ jest na górze planu. W którą stronę idziesz z punktu A do punktu D?', 'Север вверху плана. В какую сторону ты идёшь из точки А в точку D?', [
+    ['Na południe', 'На юг'], ['Na zachód', 'На запад'], ['Na północ', 'На север']
+  ], 0, routeGrid)},
+  {after: ['B3'], question: choice('P3', 1, 'Na mapie 1 cm odpowiada 5 km. Odcinek ma 2 cm. Który sposób obliczenia da odległość w terenie?', 'На карте 1 см соответствует 5 км. Длина отрезка 2 см. Как найти расстояние на местности?', [
+    ['5 − 2', '5 − 2'], ['5 + 2', '5 + 2'], ['5 × 2', '5 × 2']
+  ], 2)},
+  {after: ['B6','C1','C2','C3','E1'], question: choice('P4', 2, 'Miejscowość B leży na równiku. Miejscowość A leży na północ od równika. Która z nich ma szerokość geograficzną 0°?', 'Населённый пункт B находится на экваторе. Пункт A — к северу от экватора. У какого пункта географическая широта 0°?', [
+    ['Obie', 'У обоих'], ['B', 'У B'], ['A', 'У A']
+  ], 1)},
+  {after: ['C4','C5'], question: choice('P5', 2, 'Lampka oświetla nieruchomy globus z jednej strony. Co zrobić z globusem, żeby Warszawa przeszła ze strony oświetlonej na zaciemnioną?', 'Лампа освещает неподвижный глобус с одной стороны. Что сделать с глобусом, чтобы Варшава перешла с освещённой стороны на тёмную?', [
+    ['Przesunąć go trochę bliżej lampki bez obracania', 'Подвинуть его чуть ближе к лампе, не поворачивая'],
+    ['Przesunąć go trochę dalej od lampki bez obracania', 'Подвинуть его чуть дальше от лампы, не поворачивая'],
+    ['Obrócić go wokół własnej osi', 'Повернуть его вокруг своей оси']
+  ], 2)},
+  {after: ['D1','D2','D3'], question: choice('P6', 3, 'Chcesz sprawdzić, w którym mieście zimą zwykle jest zimniej. Które dane ci pomogą?', 'Ты хочешь выяснить, в каком городе зимой обычно холоднее. Какие данные помогут?', [
+    ['Średnie temperatury zimowe z wielu lat dla obu miast', 'Средние зимние температуры за много лет по обоим городам'],
+    ['Temperatura w obu miastach w jeden wybrany poranek', 'Температура в обоих городах в одно выбранное утро'],
+    ['Najcieplejszy lipcowy dzień w jednym z miast', 'Самый тёплый день июля в одном из городов']
+  ], 0)},
+  {after: ['D4','D5','D6','E4'], question: choice('P7', 3, 'Butelka wyjęta z lodówki po chwili jest mokra na zewnątrz. Butelka jest szczelna. Skąd wzięły się krople?', 'Бутылка из холодильника вскоре становится мокрой снаружи. Бутылка герметична. Откуда взялись капли?', [
+    ['Woda przeniknęła przez ścianki butelki', 'Вода просочилась через стенки бутылки'],
+    ['Para wodna z powietrza skropliła się na zimnej powierzchni', 'Водяной пар из воздуха осел каплями на холодной поверхности'],
+    ['Zimna powierzchnia wytworzyła wodę z plastiku', 'Холодная поверхность образовала воду из пластика']
+  ], 1)},
+  {after: ['E3','E5','F4','F5'], question: choice('P8', 4, 'W dwóch miejscach jest podobnie ciepło. W którym z nich rośliny będą zwykle miały więcej wody do wzrostu?', 'В двух местах примерно одинаково тепло. Где у растений обычно будет больше воды для роста?', [
+    ['Tam, gdzie deszcz pada regularnie', 'Там, где дождь идёт регулярно'],
+    ['Tam, gdzie przez wiele miesięcy prawie nie pada', 'Там, где дождя почти нет по несколько месяцев'],
+    ['W obu miejscach zawsze tyle samo', 'В обоих местах всегда одинаково']
+  ], 0)}
+];
+
+const storageKey = 'geografia-diagnoza-v1';
+const questionMap = new Map([...questions, ...probes.map(probe => probe.question)].map(q => [q.id, q]));
+const main = document.getElementById('main');
+const language = document.getElementById('language');
+const initialState = () => ({stage: 'intro', index: 0, bilingual: true, answers: {}});
+let canSave = true;
+let state = readState();
+
+function readState() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    if (!saved || !['intro', 'quiz', 'report'].includes(saved.stage)) return initialState();
+    const answers = {};
+    for (const [id, entry] of Object.entries(saved.answers || {})) {
+      const q = questionMap.get(id);
+      if (!q || !entry || typeof entry !== 'object') continue;
+      const answerText = typeof entry.text === 'string' ? entry.text.slice(0, 1000) : '';
+      if (entry.value === 'unknown') {
+        answers[id] = {value: 'unknown', text: answerText, guess: false};
+      } else if (q.options && Number.isInteger(entry.value) && q.options[entry.value]) {
+        answers[id] = {value: entry.value, guess: entry.guess === true};
+      } else if (!q.options && entry.value === 'written' && answerText.trim()) {
+        answers[id] = {value: 'written', text: answerText, guess: entry.guess === true};
+      }
+    }
+    return {stage: saved.stage, index: Number.isInteger(saved.index) ? Math.max(0, saved.index) : 0,
+      bilingual: saved.bilingual !== false, answers};
+  } catch {
+    return initialState();
+  }
+}
+
+function saveState() {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(state));
+    canSave = true;
+  } catch {
+    canSave = false;
+  }
+  document.querySelectorAll('.save-warning').forEach(el => { el.hidden = canSave; });
+}
+
+function response(q) {
+  const answer = state.answers[q.id];
+  if (!answer || (answer.value === 'written' && !answer.text.trim())) return null;
+  return answer;
+}
+
+function needsFollowUp(id) {
+  const q = questionMap.get(id);
+  const answer = response(q);
+  return answer && (answer.value === 'unknown' || answer.guess || (q.options && answer.value !== q.correct));
+}
+
+function activeQuestions() {
+  if (!questions.every(response)) return questions;
+  return [...questions, ...probes.filter(p => p.after.some(needsFollowUp)).map(p => p.question)];
+}
+
+function optionOrder(q) {
+  const order = q.options.map((_, index) => index);
+  let seed = 2166136261;
+  for (const char of q.pl) seed = Math.imul(seed ^ char.charCodeAt(0), 16777619) >>> 0;
+  for (let last = order.length - 1; last > 0; last -= 1) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const other = seed % (last + 1);
+    [order[last], order[other]] = [order[other], order[last]];
+  }
+  return [...order, 'unknown'];
+}
+
+function languageMode() {
+  document.body.classList.toggle('polish-only', !state.bilingual);
+  language.textContent = state.bilingual ? 'PL + RU' : 'PL';
+  language.setAttribute('aria-pressed', String(state.bilingual));
+}
+
+const ru = (text, extra = '') => `<span class="ru ${extra}" lang="ru">${text}</span>`;
+const both = (pl, russian) => `${pl}${ru(russian, 'translation')}`;
+const notice = `<p class="notice save-warning" hidden>${both('Ta przeglądarka nie zapisuje postępu po zamknięciu. Zostaw kartę otwartą lub pobierz raport przed wyjściem.', 'Этот браузер не сохраняет прогресс после закрытия. Оставьте вкладку открытой или скачайте отчёт перед выходом.')}</p>`;
+
+function renderIntro() {
+  main.innerHTML = `<section class="card hero" aria-labelledby="intro-title">
+    <span class="pill">${questions.length} pytań <span class="ru" lang="ru">/ ${questions.length} вопросов</span></span>
+    <h1 id="intro-title" tabindex="-1">Geografia od podstaw</h1>
+    <p class="subtitle ru" lang="ru">География с основ</p>
+    <p>${both('Sprawdźmy, co już rozumiesz z geografii. Od czytania mapy po wyjaśnianie, jak opady wpływają na rośliny i życie ludzi.', 'Проверим, что ты уже понимаешь в географии. От чтения карты до объяснения, как осадки влияют на растения и жизнь людей.')}</p>
+    <ul class="steps">
+      <li>${both('Odpowiadaj samodzielnie. W pytaniach otwartych wystarczy jedno lub dwa zdania.', 'Отвечай самостоятельно. В открытых вопросах достаточно одного или двух предложений.')}</li>
+      <li>${both('Wybierz „Nie wiem”, jeśli nie znasz odpowiedzi. Jeśli zgadujesz, zaznacz „Zgaduję”.', 'Если ответа не знаешь, выбери «Не знаю». Если угадываешь, отметь «Угадываю».')}</li>
+      <li>${both('Na końcu może pojawić się do 8 dodatkowych pytań. Zwykle całość zajmuje około 20–30 minut.', 'В конце может появиться до 8 дополнительных вопросов. На всё обычно нужно около 20–30 минут.')}</li>
+    </ul>
+    <button class="primary" id="start" type="button">${both('Zaczynam', 'Начать')}</button>
+    ${notice}
+  </section>`;
+  document.getElementById('start').addEventListener('click', () => { state.stage = 'quiz'; render(true); });
+}
+
+function renderQuiz() {
+  const items = activeQuestions();
+  state.index = Math.min(state.index, items.length - 1);
+  const q = items[state.index];
+  const isProbe = state.index >= questions.length;
+  const answer = state.answers[q.id];
+  const coreAnswered = questions.filter(response).length;
+  const probeCount = items.length - questions.length;
+  const label = isProbe
+    ? both(`Pytanie dodatkowe ${state.index - questions.length + 1} z ${probeCount}`, `Уточняющий вопрос ${state.index - questions.length + 1} из ${probeCount}`)
+    : both(`Pytanie ${state.index + 1} z ${questions.length}`, `Вопрос ${state.index + 1} из ${questions.length}`);
+  const inputArea = q.options ? `
+    <fieldset class="options" aria-labelledby="question-title">${optionOrder(q).map(value => {
+      const [pl, russian] = value === 'unknown' ? ['Nie wiem', 'Не знаю'] : q.options[value];
+      const optionLabel = pl === russian ? pl : both(pl, russian);
+      return `<label class="option${value === 'unknown' ? ' unknown' : ''}"><input type="radio" name="choice" value="${value}"${answer?.value === value ? ' checked' : ''}><span>${optionLabel}</span></label>`;
+    }).join('')}</fieldset>` : `
+    <div class="written"><label for="open-answer" class="small">${both('Odpowiedz swoimi słowami', 'Ответь своими словами')}</label>
+    <textarea id="open-answer" maxlength="1000" rows="3" spellcheck="false"></textarea>
+    <button id="unknown" type="button" class="secondary" aria-pressed="false">${both('Nie wiem', 'Не знаю')}</button></div>`;
+
+  main.innerHTML = `<section class="card" aria-labelledby="question-title">
+    <div class="progress-label"><span>${label}</span><span>${both(...blocks[q.block])}</span></div>
+    <progress id="progress" max="${isProbe ? probeCount : questions.length}" value="${isProbe ? items.slice(questions.length).filter(response).length : coreAnswered}" aria-label="Liczba odpowiedzi"></progress>
+    <h2 id="question-title" tabindex="-1">${q.pl}</h2>
+    <p class="ru prompt-ru" lang="ru">${q.ru}</p>
+    ${q.stimulus || ''}
+    ${inputArea}
+    <label class="confidence"><input id="guess" type="checkbox"><span>${both('Zgaduję lub nie jestem pewien', 'Угадываю или не уверен')}</span></label>
+    <div class="row navigation">
+      <button class="secondary" type="button" id="back"${state.index === 0 ? ' disabled' : ''}>${both('Wstecz', 'Назад')}</button>
+      <button class="primary" type="button" id="next">${both('Dalej', 'Дальше')}</button>
+    </div>
+    <div class="question-footer"><button class="link-button" id="partial" type="button">${both('Raport z dotychczasowych odpowiedzi', 'Отчёт по текущим ответам')}</button></div>
+    ${notice}
+  </section>`;
+
+  const next = document.getElementById('next');
+  const guess = document.getElementById('guess');
+  const partial = document.getElementById('partial');
+  const progress = document.getElementById('progress');
+  const textarea = document.getElementById('open-answer');
+  const unknown = document.getElementById('unknown');
+  if (textarea) textarea.value = answer?.text || '';
+
+  function syncControls() {
+    const current = response(q);
+    next.disabled = !current;
+    guess.disabled = !current || current.value === 'unknown';
+    guess.checked = !!current?.guess;
+    partial.hidden = !questions.some(response);
+    progress.value = (isProbe ? activeQuestions().slice(questions.length) : questions).filter(response).length;
+    if (unknown) {
+      unknown.setAttribute('aria-pressed', String(current?.value === 'unknown'));
+      textarea.disabled = current?.value === 'unknown';
+    }
+    const latest = activeQuestions();
+    next.innerHTML = state.index === latest.length - 1 && (isProbe || questions.every(response))
+      ? both('Zobacz raport', 'Посмотреть отчёт') : both('Dalej', 'Дальше');
+  }
+  function setAnswer(entry) {
+    state.answers[q.id] = entry;
+    saveState();
+    syncControls();
+  }
+  const updateText = () => setAnswer({value: 'written', text: textarea.value, guess: !!response(q)?.guess});
+  if (textarea) {
+    textarea.addEventListener('input', updateText);
+    unknown.addEventListener('click', () => {
+      if (response(q)?.value === 'unknown') {
+        updateText();
+        textarea.focus();
+      } else {
+        setAnswer({value: 'unknown', text: textarea.value, guess: false});
+      }
+    });
+  } else {
+    main.querySelectorAll('input[type=radio]').forEach(input => input.addEventListener('change', () => {
+      const value = input.value === 'unknown' ? 'unknown' : Number(input.value);
+      setAnswer({value, guess: false});
+    }));
+  }
+  guess.addEventListener('change', () => {
+    if (response(q)) setAnswer({...response(q), guess: guess.checked});
+  });
+  document.getElementById('back').addEventListener('click', () => { state.index -= 1; render(true); });
+  next.addEventListener('click', () => {
+    if (!response(q)) return;
+    if (state.index + 1 < activeQuestions().length) state.index += 1;
+    else state.stage = 'report';
+    render(true);
+  });
+  partial.addEventListener('click', () => { state.stage = 'report'; render(true); });
+  syncControls();
+}
+
+function category(q) {
+  const answer = response(q);
+  if (!answer) return 'missing';
+  if (answer.value === 'unknown') return 'unknown';
+  if (!q.options) return 'written';
+  return answer.value === q.correct ? 'correct' : 'incorrect';
+}
+
+function statistics(items) {
+  const stats = {correct: 0, incorrect: 0, unknown: 0, missing: 0, written: 0, guessing: 0};
+  for (const q of items) {
+    stats[category(q)] += 1;
+    if (response(q)?.guess) stats.guessing += 1;
+  }
+  return stats;
+}
+
+function statsText(s) {
+  return `верно ${s.correct} · ошибки ${s.incorrect} · «не знаю» ${s.unknown} · открытые ответы ${s.written} · пропущено ${s.missing} · не уверен/угадывал ${s.guessing}`;
+}
+
+function makeReport(items) {
+  const probeItems = items.slice(questions.length);
+  const complete = items.every(response);
+  const describeOption = ([pl, russian]) => pl === russian ? pl : `${pl} / ${russian}`;
+  const context = new Map([
+    [routeGrid, 'Схема: север сверху. B выше A, C правее A, D ниже A.'],
+    [mapLegend, 'Схема: A ▲ — вершина, B ● — населённый пункт, C ≋ — река.'],
+    [rainTable, 'Таблица: A — 26 °C и 1 800 мм в год, B — 27 °C и 120 мм в год.'],
+    [townTable, 'Таблица: A — 20 км² и 4 000 жителей, B — 10 км² и 3 000 жителей.']
+  ]);
+  const lines = [`ГЕОГРАФИЯ / GEOGRAFIA — ${complete ? 'ПОЛНЫЙ' : 'ЧАСТИЧНЫЙ'} ОТЧЁТ, версия 1`,
+    `Основной блок: ${questions.filter(response).length} из ${questions.length}. Уточнения: ${probeItems.filter(response).length} из ${probeItems.length}.`,
+    '', 'Прошу определить стартовый уровень и составить план. В школе начался раздел об Африке: «Położenie Afryki i strefy klimatyczno-roślinno-glebowe», стр. 62. Нужны объяснения простым языком и тренировка ответа на польском.',
+    'Отметка «не уверен» может стоять и рядом с верным ответом. Открытые ответы требуют ручного разбора. Дополнительные вопросы не входят в итог основного блока.', '',
+    'По темам (основной блок)'];
+  blocks.forEach(([, russian], block) => {
+    lines.push(`${russian}: ${statsText(statistics(questions.filter(q => q.block === block)))}`);
+  });
+  lines.push('', 'Ответы по порядку');
+  const labels = {missing: 'нет ответа', unknown: 'не знаю', written: 'своими словами', correct: 'верно', incorrect: 'ошибка'};
+  items.filter(q => complete || response(q)).forEach(q => {
+    const answer = response(q);
+    const result = category(q);
+    const submitted = result === 'unknown' ? 'Nie wiem / Не знаю' : result === 'written' ? answer.text.trim().replace(/\s*\n\s*/g, ' ') : describeOption(q.options[answer.value]);
+    lines.push(`${q.id}${q.id.startsWith('P') ? ' (уточнение)' : ''}. ${q.pl}`, q.ru);
+    if (q.stimulus) lines.push(context.get(q.stimulus));
+    lines.push(`Ответ: ${submitted} [${labels[result]}${answer.guess ? ', не уверен/угадывал' : ''}].`);
+    if (complete) lines.push(q.options ? `Ключ: ${describeOption(q.options[q.correct])}.` : `Ориентир: ${q.review}`);
+    lines.push('');
+  });
+  return lines.join('\n');
+}
+
+function renderReport() {
+  const items = activeQuestions();
+  const answered = items.filter(response).length;
+  const probeCount = items.length - questions.length;
+  main.innerHTML = `<section class="card" aria-labelledby="report-title">
+    <h1 id="report-title" tabindex="-1">Raport z odpowiedzi</h1>
+    <p class="subtitle ru" lang="ru">Отчёт по ответам</p>
+    <p>${both(`Zapisane odpowiedzi: ${answered} z ${items.length}. Pytania dodatkowe: ${probeCount}.`, `Ответов записано: ${answered} из ${items.length}. Уточняющих вопросов: ${probeCount}.`)}</p>
+    <p>${both('Skopiuj raport lub zapisz go jako TXT. Wklej tekst albo prześlij plik w rozmowie, w której dostałeś ten kwestionariusz.', 'Скопируй отчёт или скачай его как TXT. Вставь текст или прикрепи файл в том чате, где получил этот вопросник.')}</p>
+    <div class="row">
+      <button class="primary" id="copy" type="button">${both('Kopiuj raport', 'Скопировать отчёт')}</button>
+      <button class="secondary" id="download" type="button">${both('Pobierz TXT', 'Скачать TXT')}</button>
+    </div>
+    <p class="small" id="status" role="status"></p>
+    <details id="report-preview"><summary>${both('Pokaż tekst raportu', 'Показать текст отчёта')}</summary><label class="sr-only" for="report-text">Treść raportu</label><textarea readonly id="report-text"></textarea></details>
+    <div class="row">
+      <button class="secondary" id="continue" type="button">${both('Wróć do pytań', 'Вернуться к вопросам')}</button>
+      <button class="link-button" id="restart" type="button">${both('Nowa próba', 'Начать заново')}</button>
+    </div>
+    ${notice}
+  </section>`;
+  const report = makeReport(items);
+  const reportText = document.getElementById('report-text');
+  const preview = document.getElementById('report-preview');
+  const status = document.getElementById('status');
+  reportText.value = report;
+  document.getElementById('copy').addEventListener('click', async () => {
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(report);
+        copied = true;
+      }
+    } catch { /* Clipboard permissions vary for local files. */ }
+    if (!copied) {
+      preview.open = true;
+      reportText.focus();
+      reportText.select();
+      reportText.setSelectionRange(0, reportText.value.length);
+      try { copied = document.execCommand('copy'); } catch { /* Manual copying remains available. */ }
+    }
+    status.innerHTML = copied ? both('Raport skopiowany.', 'Отчёт скопирован.')
+      : both('Tekst jest zaznaczony. Skopiuj go z menu urządzenia lub pobierz TXT.', 'Текст выделен. Скопируй его через меню устройства или скачай TXT.');
+  });
+  document.getElementById('download').addEventListener('click', () => {
+    const blob = new Blob([report], {type: 'text/plain;charset=utf-8'});
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'Geografia_Raport.txt';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  });
+  document.getElementById('continue').addEventListener('click', () => { state.stage = 'quiz'; render(true); });
+  document.getElementById('restart').addEventListener('click', () => {
+    const prompt = state.bilingual ? 'Usunąć wszystkie zapisane odpowiedzi? / Удалить все сохранённые ответы?' : 'Usunąć wszystkie zapisane odpowiedzi?';
+    if (!window.confirm(prompt)) return;
+    state = {...initialState(), bilingual: state.bilingual};
+    render(true);
+  });
+}
+
+function render(moveFocus) {
+  if (state.stage === 'quiz') renderQuiz();
+  else if (state.stage === 'report') renderReport();
+  else renderIntro();
+  languageMode();
+  saveState();
+  if (moveFocus) {
+    main.querySelector('h1, h2')?.focus({preventScroll: true});
+    window.scrollTo(0, 0);
+  }
+}
+
+language.addEventListener('click', () => {
+  state.bilingual = !state.bilingual;
+  languageMode();
+  saveState();
+});
+render(false);
+</script>
+</body>
+</html>
