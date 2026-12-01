@@ -125,6 +125,8 @@ main { padding: 1.5rem 0 2.7rem; }
 .session-status { margin: .6rem 0; min-height: 2.5em; color: var(--muted); font-size: .82rem; }
 .session .actions { margin-top: .68rem; gap: .46rem; }
 .session .btn { padding-inline: .62rem; }
+.timer-confirmed { margin-top: .48rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: .28rem .65rem; }
+.timer-confirmed strong { font-variant-numeric: tabular-nums; }
 .session .timed-note { margin-top: .6rem; }
 .small { font-size: .84rem; color: var(--muted); }
 .warn { margin-top: .75rem; border-left: 3px solid #c48a3e; background: var(--warm); padding: .64rem .75rem; border-radius: 0 8px 8px 0; }
@@ -201,12 +203,13 @@ input[type=checkbox] { width: 1.12rem; height: 1.12rem; margin-top: .2rem; accen
 noscript { display: block; padding: 1rem; color: var(--ink); }
 @media (max-width: 760px) {
   .home-layout, .lesson-layout { grid-template-columns: 1fr; }
-  .home-layout > aside { margin-top: 0; }
+  .home-layout > aside { display: contents; }
+  .home-layout > aside > .session { grid-row: 1; }
   .lesson-layout > aside, .lesson-layout > .lesson-copy { grid-column: 1; grid-row: auto; position: static; }
   .hero { grid-template-columns: 1fr 32%; }
   .hero .hero-map { width: 115%; justify-self: start; }
   .session { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .35rem .7rem; }
-  .session h2, .session .bar, .session .session-status, .session .timed-note, .session .storage { grid-column: 1 / -1; }
+  .session h2, .session .bar, .session .session-status, .session .timed-note, .session .timer-confirmed, .session .storage { grid-column: 1 / -1; }
   .session .clock, .session .actions, .session .session-status { margin: 0; }
   .lesson-layout > aside .guide { display: none; }
   .claim { flex-wrap: wrap; }
@@ -2289,7 +2292,6 @@ function readState() {
   }
 }
 let state = readState();
-let currentLesson = null;
 
 function save() {
   try {
@@ -2345,23 +2347,30 @@ function currentSession() {
   return state.session?.day === dayKey() ? state.session : null;
 }
 
-const clock = {running: false, last: 0, action: 0, reason: ''};
+const clock = {running: false, lastActivity: 0, remainder: 0, reason: 'ready', manualHold: false, windowFocused: true};
 const timerMessages = {
-  ready: pair('Włącz licznik, kiedy zaczynasz się uczyć.', 'Включи таймер, когда начинаешь заниматься.'),
-  working: pair('Sesja trwa. Czytaj, korzystaj z mapy i rozwiązuj zadania.', 'Подход идёт. Читай, работай с картой и отвечай на вопросы.'),
-  manual: pair('Pauza. Wznów, kiedy wrócisz do nauki.', 'Пауза. Продолжи, когда вернёшься к уроку.'),
-  idle: pair('Pauza po 2 minutach bez aktywności. Wznów po powrocie.', 'Пауза после двух минут без активности. Продолжи, когда вернёшься.'),
-  hidden: pair('Pauza po opuszczeniu lekcji. Wznów, gdy będziesz gotów.', 'Пауза после выхода из урока. Продолжи, когда будешь готов.'),
+  ready: pair('Rozpocznij sesję, kiedy będziesz gotów.', 'Начни подход, когда будешь готов.'),
+  working: pair('Licznik rusza automatycznie. Czas zapisuje się po przewinięciu, kliknięciu lub pisaniu.', 'Таймер запускается автоматически. Время сохраняется после прокрутки, нажатия или ввода.'),
+  pendingLimit: pair('Licznik doszedł do 15 minut. Przewiń lub kliknij, aby zapisać końcówkę sesji.', 'Таймер дошёл до 15 минут. Прокрути страницу или нажми, чтобы засчитать конец подхода.'),
+  manual: pair('Ręczna pauza. Kliknij „Wznów”, kiedy wrócisz do nauki.', 'Ручная пауза. Нажми «Продолжить», когда вернёшься к уроку.'),
+  idle: pair('Pauza po 2 minutach bez aktywności. Czas od ostatniego działania nie został doliczony. Przewiń, kliknij lub zacznij pisać, aby wznowić.', 'Пауза после 2 минут без действий. Время с последнего действия не засчитано. Прокрути страницу, нажми или начни писать, чтобы продолжить.'),
+  hidden: pair('Pauza po opuszczeniu strony. Licznik ruszy po powrocie.', 'Пауза после выхода со страницы. Таймер продолжится при возвращении.'),
   finished: pair('Sesja zakończona. Zrób przerwę przed następną.', 'Подход завершён. Сделай перерыв перед следующим.'),
-  limit: pair('Minęło 15 minut. Czas na przerwę.', 'Прошло 15 минут. Время сделать перерыв.')
+  limit: pair('Zaliczono 15 minut. Czas na przerwę.', 'Засчитано 15 минут. Время сделать перерыв.')
 };
 
-function refreshTimer() {
+function studyVisible() {
+  return location.hash !== '#nagrody' && !document.hidden && clock.windowFocused;
+}
+
+function refreshTimer(now = Date.now()) {
   const toggle = document.getElementById('toggle-timer');
   if (!toggle) return;
   const session = currentSession();
-  const seconds = session?.seconds || 0;
-  const wait = !session || session.closed ? cooldown(dayKey()) : 0;
+  const confirmed = session?.seconds || 0;
+  const provisional = clock.running ? Math.floor((Math.max(0, now - clock.lastActivity) + clock.remainder) / 1000) : 0;
+  const seconds = Math.min(limitSeconds, confirmed + provisional);
+  const wait = !session || session.closed ? cooldown(dayKey(), now) : 0;
   toggle.disabled = wait > 0;
   const label = clock.running ? pair('Wstrzymaj', 'Пауза') :
     session?.closed ? pair('Nowa sesja', 'Новый подход') :
@@ -2370,87 +2379,116 @@ function refreshTimer() {
   if (toggle.innerHTML !== action) toggle.innerHTML = action;
   document.getElementById('end-timer').disabled = !session || session.closed;
   document.getElementById('timer-clock').textContent = clockText(seconds);
-  document.getElementById('time-bar').value = seconds;
-  const message = clock.running ? 'working' : session?.closed ? (seconds >= limitSeconds ? 'limit' : 'finished') :
-    session ? (clock.reason || 'manual') : 'ready';
+  document.getElementById('time-bar').value = confirmed;
+  document.getElementById('timer-confirmed').textContent = clockText(confirmed);
+  const message = clock.running ? (seconds === limitSeconds ? 'pendingLimit' : 'working') :
+    session?.closed ? (confirmed >= limitSeconds ? 'limit' : 'finished') : clock.reason;
   const status = document.getElementById('timer-status');
   if (status.dataset.reason !== message) {
     status.dataset.reason = message;
     status.innerHTML = t(timerMessages[message]);
   }
-  const current = score();
+
+  const todayKey = dayKey();
+  const todaySeconds = state.days[todayKey]?.seconds || 0;
+  const sessions = todaySessions(todayKey);
   const info = document.getElementById('timer-today');
-  const nextAward = approachStars(current.todayBonuses + 1);
+  const nextAward = approachStars(sessions + 1);
   const sessionAward = session?.rewarded && !session.closed ? pair('Bonus za tę sesję przyznany.', 'Бонус за этот подход начислен.') :
     pair(`Za sesję po 10 min: +${nextAward} ★.`, `За подход после 10 мин: +${nextAward} ★.`);
   const gap = wait ? t(pair(`Nowa sesja za ${clockText(wait)}.`, `Следующий подход через ${clockText(wait)}.`)) : '';
-  const today = t(pair(`Dzisiaj ${clockText(current.todaySeconds)} · zaliczone sesje ${current.todayBonuses}`,
-    `Сегодня ${clockText(current.todaySeconds)} · засчитано подходов ${current.todayBonuses}`)) + '<br>' + t(sessionAward) + (gap ? '<br>' + gap : '');
+  const today = t(pair(`Dzisiaj ${clockText(todaySeconds)} · zaliczone sesje ${sessions}`,
+    `Сегодня ${clockText(todaySeconds)} · засчитано подходов ${sessions}`)) + '<br>' + t(sessionAward) + (gap ? '<br>' + gap : '');
   if (info.innerHTML !== today) info.innerHTML = today;
 }
 
 function stopTimer(reason) {
   clock.running = false;
   clock.reason = reason;
-  save();
+  clock.remainder = 0;
   refreshTimer();
-  refreshScore();
 }
 
-function advanceClock() {
+function startTimer(now = Date.now()) {
+  if (!studyVisible() || clock.running || clock.manualHold) return;
+  let session = currentSession();
+  if (!session || session.closed) {
+    const today = dayKey();
+    if (cooldown(today, now) > 0) return;
+    session = {day: today, seconds: 0, rewarded: false, closed: false};
+    state.session = session;
+    save();
+  }
+  clock.running = true;
+  clock.reason = 'working';
+  clock.lastActivity = now;
+  clock.remainder = 0;
+  refreshTimer(now);
+}
+
+function checkTimer(now = Date.now()) {
   if (!clock.running) return;
   const session = currentSession();
-  if (!session || session.closed || !currentLesson || document.hidden) {
-    stopTimer('hidden');
-    return;
-  }
-  const now = performance.now();
-  if (now - clock.action >= idleMs) {
-    stopTimer('idle');
-    return;
-  }
-  const elapsed = Math.floor((now - clock.last) / 1000);
-  if (elapsed < 1) return;
-  const counted = Math.min(elapsed, 2, limitSeconds - session.seconds);
-  clock.last = now - (now - clock.last) % 1000;
+  if (!studyVisible() || !session || session.closed) stopTimer('hidden');
+  else if (now < clock.lastActivity || now - clock.lastActivity >= idleMs) stopTimer('idle');
+}
+
+function confirmStudyInterval(now = Date.now()) {
+  checkTimer(now);
+  if (!clock.running) return;
+  const session = currentSession();
+  const elapsed = now - clock.lastActivity + clock.remainder;
+  const counted = Math.min(Math.floor(elapsed / 1000), limitSeconds - session.seconds);
+  clock.lastActivity = now;
+  clock.remainder = elapsed % 1000;
+  if (!counted) return;
   const day = state.days[session.day] ??= {seconds: 0, bonuses: 0};
   session.seconds += counted;
   day.seconds += counted;
   awardSession(session, day);
   if (session.seconds >= limitSeconds) {
-    closeSession(session);
+    closeSession(session, now);
+    clock.manualHold = true;
     stopTimer('limit');
-    return;
   }
   save();
-  refreshTimer();
+  refreshTimer(now);
   refreshScore();
+}
+
+function registerStudyActivity(event) {
+  if (!event.isTrusted || event.repeat || !studyVisible()) return;
+  if (event.target instanceof Element && event.target.closest('#toggle-timer, #end-timer')) return;
+  const now = Date.now();
+  confirmStudyInterval(now);
+  if (!clock.running) startTimer(now);
 }
 
 function toggleTimer() {
   if (clock.running) {
-    advanceClock();
+    confirmStudyInterval();
+    clock.manualHold = true;
     if (clock.running) stopTimer('manual');
     return;
   }
-  if (!currentLesson || document.hidden) return;
-  if (!currentSession() || currentSession().closed) {
-    if (cooldown(dayKey()) > 0) return;
-    state.session = {day: dayKey(), seconds: 0, rewarded: false, closed: false};
-  }
-  clock.running = true;
-  clock.reason = '';
-  clock.last = clock.action = performance.now();
-  save();
-  refreshTimer();
+  clock.manualHold = false;
+  startTimer();
 }
 
 function endTimer() {
-  advanceClock();
+  confirmStudyInterval();
   const session = currentSession();
   if (!session || session.closed) return;
   closeSession(session);
+  clock.manualHold = true;
   stopTimer('finished');
+  save();
+}
+
+function bindTimer() {
+  document.getElementById('toggle-timer')?.addEventListener('click', toggleTimer);
+  document.getElementById('end-timer')?.addEventListener('click', endTimer);
+  refreshTimer();
 }
 
 const storageNote = `<p class="warn storage small" hidden>${t(pair(
@@ -2462,6 +2500,7 @@ function sessionCard() {
     <h2 id="session-title">${t(pair('Krótka sesja', 'Короткий подход'))}</h2>
     <div class="clock"><strong id="timer-clock">0:00</strong><span> / 15:00</span></div>
     <progress class="bar" id="time-bar" max="900" value="0" aria-label="Czas sesji"></progress>
+    <p class="timer-confirmed small">${t(pair('Zaliczony czas', 'Засчитано'))} <strong id="timer-confirmed">0:00</strong></p>
     <p class="session-status" id="timer-status" role="status"></p>
     <div class="actions"><button class="btn primary" id="toggle-timer" type="button"></button>
     <button class="btn" id="end-timer" type="button">${t(pair('Zakończ', 'Завершить'))}</button></div>
@@ -2500,7 +2539,7 @@ function rulesCard() {
     pair('Każda sesja po 10 minutach daje bonus. Pierwsza +2 ★, druga +5 ★, trzecia +7 ★, czwarta i każda następna +8 ★.', 'Каждый подход от 10 минут даёт бонус. Первый +2 ★, второй +5 ★, третий +7 ★, четвёртый и каждый дальше +8 ★.'),
     pair('Dzień z 10 aktywnymi minutami podtrzymuje serię. Każdy kolejny dzień z rzędu daje dodatkowe +2 ★. Za 3 i 7 dni są odznaki.', 'День с 10 активными минутами поддерживает серию. Каждый следующий день подряд приносит ещё +2 ★. За 3 и 7 дней есть значки.'),
     pair('Po pierwszym zaliczonym dniu każdy zakończony dzień poniżej 10 minut przerywa serię i zabiera do 10 ★ z puli bonusów. Pula ma minimum 0. Dni liczymy według czasu w Polsce.', 'После первого засчитанного дня каждый завершившийся день с менее чем 10 минутами прерывает серию и отнимает до 10 ★ из бонусов. Бонусы не падают ниже нуля. Дни считаются по польскому времени.'),
-    pair('Licznik zatrzymuje się po 15 minutach, po opuszczeniu lekcji lub po 2 minutach bez dotknięcia, przewijania albo pisania.', 'Таймер останавливается через 15 минут, при выходе из урока или если две минуты не было касаний, прокрутки или ввода.')
+    pair('Licznik rusza po otwarciu kursu i w lekcjach. Kliknięcie, przewijanie lub pisanie zapisuje ostatni odcinek. Po 2 minutach bez działania odcinek przepada, a licznik wznawia się przy następnym działaniu. W tle i w kolekcji nagród czas jest wstrzymany.', 'Таймер запускается при открытии курса и в уроках. Нажатие, прокрутка или ввод сохраняют последний отрезок. После 2 минут без действий этот отрезок не засчитывается, а таймер продолжится при следующем действии. В фоне и в коллекции наград время на паузе.')
   ];
   return `<section class="guide card"><h2>${t(pair('Jak zdobywasz nagrody', 'Как заработать награды'))}</h2><ul>${rules.map(rule => `<li>${t(rule)}</li>`).join('')}</ul></section>`;
 }
@@ -2538,7 +2577,7 @@ function renderHome() {
           <p>${t(pair('Każdy temat to krótka sesja z przykładami, zadaniami i odpowiedzią po polsku.', 'Каждая тема рассчитана на короткий подход с примерами, заданиями и ответом по-польски.'))}</p>
         </div>${outline()}
       </section>
-      <aside>
+      <aside>${sessionCard()}
         <section class="card overview"><h2>${t(pair('Twój postęp', 'Твой прогресс'))}</h2>${metrics()}<p class="penalty-notice" hidden></p>
         <div class="actions"><a class="btn" href="#nagrody">${t(pair('Zobacz kolekcję', 'Посмотреть коллекцию'))}</a></div>${storageNote}</section>
         ${rulesCard()}
@@ -2685,8 +2724,6 @@ function renderLesson(lesson) {
   if (lesson.demo) demos[lesson.demo](document.getElementById('demo'));
   lesson.questions.forEach((_, j) => paintExercise(lesson, j));
   bindSpeaking(lesson);
-  document.getElementById('toggle-timer').addEventListener('click', toggleTimer);
-  document.getElementById('end-timer').addEventListener('click', endTimer);
   document.getElementById('claim-badge').addEventListener('click', () => {
     const record = changeLesson(lesson);
     if (record.collected || !record.revealed || answeredCount(lesson) !== lesson.questions.length) return;
@@ -2696,7 +2733,6 @@ function renderLesson(lesson) {
     refreshScore();
   });
   refreshClaim(lesson);
-  refreshTimer();
 }
 
 function renderBadges() {
@@ -2801,8 +2837,7 @@ function refreshLanguage() {
 function renderRoute(moveFocus = true) {
   const route = location.hash.slice(1);
   const lesson = lessons.find(item => item.id === route);
-  if (!lesson && clock.running) stopTimer('hidden');
-  currentLesson = lesson || null;
+  if (route === 'nagrody' && clock.running) stopTimer('hidden');
   const navContents = document.getElementById('nav-contents');
   const navPrizes = document.getElementById('nav-prizes');
   navContents.removeAttribute('aria-current');
@@ -2819,6 +2854,8 @@ function renderRoute(moveFocus = true) {
   }
   refreshLanguage();
   refreshScore();
+  if (clock.reason !== 'idle') startTimer();
+  bindTimer();
   save();
   if (moveFocus) {
     screen.querySelector('h1')?.focus({preventScroll: true});
@@ -2826,14 +2863,28 @@ function renderRoute(moveFocus = true) {
   }
 }
 
-for (const event of ['pointerdown', 'touchstart', 'keydown', 'scroll', 'input']) {
-  window.addEventListener(event, () => { if (clock.running && !document.hidden) clock.action = performance.now(); }, {capture: true, passive: true});
+for (const event of ['pointerdown', 'touchmove', 'wheel', 'keydown', 'click', 'input']) {
+  window.addEventListener(event, registerStudyActivity, {capture: true, passive: true});
+}
+function resumeVisibleTimer() {
+  if (clock.reason !== 'idle') startTimer();
+  refreshTimer();
+  refreshScore();
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && clock.running) stopTimer('hidden');
-  else if (!document.hidden) { refreshTimer(); refreshScore(); }
+  else if (!document.hidden) resumeVisibleTimer();
+});
+window.addEventListener('blur', () => {
+  clock.windowFocused = false;
+  if (clock.running) stopTimer('hidden');
+});
+window.addEventListener('focus', () => {
+  clock.windowFocused = true;
+  resumeVisibleTimer();
 });
 window.addEventListener('pagehide', () => { if (clock.running) stopTimer('hidden'); });
+window.addEventListener('pageshow', event => { if (event.persisted) resumeVisibleTimer(); });
 window.addEventListener('hashchange', () => renderRoute());
 language.addEventListener('click', () => {
   state.bilingual = !state.bilingual;
@@ -2849,12 +2900,19 @@ window.setInterval(() => {
   const today = dayKey();
   if (displayedDay !== today) {
     displayedDay = today;
-    if (clock.running) stopTimer('hidden');
-    if (!currentLesson) renderRoute(false);
+    if (clock.running && state.session?.day !== today) {
+      const now = Date.now();
+      if (now - clock.lastActivity >= idleMs || now < clock.lastActivity) stopTimer('idle');
+      else {
+        stopTimer('hidden');
+        startTimer(now);
+      }
+    }
+    if (location.hash === '#nagrody') renderRoute(false);
     refreshScore();
   }
-  if (clock.running) advanceClock();
-  else if (currentLesson) refreshTimer();
+  checkTimer();
+  refreshTimer();
 }, 1000);
 </script>
 </body>
