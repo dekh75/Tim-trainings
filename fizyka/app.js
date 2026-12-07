@@ -14,6 +14,15 @@ function esc(value) {
 function t(text) {
   return esc(text[0]) + (text[0] === text[1] ? '' : '<span class="translation" lang="ru">' + esc(text[1]) + '</span>');
 }
+const dayFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Warsaw', year: 'numeric', month: '2-digit', day: '2-digit'
+});
+function dayKey(date) {
+  const parts = Object.fromEntries(dayFormatter.formatToParts(date || new Date()).map(function (part) {
+    return [part.type, part.value];
+  }));
+  return parts.year + '-' + parts.month + '-' + parts.day;
+}
 function initialState() {
   return {version: 1, bilingual: true, days: {}, lessons: {}, session: null, rewardRulesSince: dayKey()};
 }
@@ -38,15 +47,6 @@ function save() {
   document.querySelectorAll('.storage').forEach(function (node) { node.hidden = storageAvailable; });
 }
 
-const dayFormatter = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Europe/Warsaw', year: 'numeric', month: '2-digit', day: '2-digit'
-});
-function dayKey(date) {
-  const parts = Object.fromEntries(dayFormatter.formatToParts(date || new Date()).map(function (part) {
-    return [part.type, part.value];
-  }));
-  return parts.year + '-' + parts.month + '-' + parts.day;
-}
 function nextDay(iso) {
   return new Date(Date.parse(iso + 'T12:00:00Z') + 86400000).toISOString().slice(0, 10);
 }
