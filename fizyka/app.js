@@ -1,0 +1,845 @@
+const lessons = window.physicsLessons;
+const storageKey = 'fizyka.tim.v1';
+const targetSeconds = 600;
+const limitSeconds = 900;
+const idleMs = 120000;
+const breakMs = 30 * 60 * 1000;
+const screen = document.getElementById('screen');
+const language = document.getElementById('language');
+
+function esc(value) {
+  const map = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'};
+  return String(value).replace(/[&<>"']/g, function (char) { return map[char]; });
+}
+function t(text) {
+  return esc(text[0]) + (text[0] === text[1] ? '' : '<span class="translation" lang="ru">' + esc(text[1]) + '</span>');
+}
+function initialState() {
+  return {version: 1, bilingual: true, days: {}, lessons: {}, session: null, rewardRulesSince: dayKey()};
+}
+let storageAvailable = true;
+function readState() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    if (!saved || saved.version !== 1) return initialState();
+    return Object.assign(initialState(), saved);
+  } catch (error) {
+    return initialState();
+  }
+}
+let state = readState();
+function save() {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(state));
+    storageAvailable = true;
+  } catch (error) {
+    storageAvailable = false;
+  }
+  document.querySelectorAll('.storage').forEach(function (node) { node.hidden = storageAvailable; });
+}
+
+const dayFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Warsaw', year: 'numeric', month: '2-digit', day: '2-digit'
+});
+function dayKey(date) {
+  const parts = Object.fromEntries(dayFormatter.formatToParts(date || new Date()).map(function (part) {
+    return [part.type, part.value];
+  }));
+  return parts.year + '-' + parts.month + '-' + parts.day;
+}
+function nextDay(iso) {
+  return new Date(Date.parse(iso + 'T12:00:00Z') + 86400000).toISOString().slice(0, 10);
+}
+function previousDay(iso) {
+  return new Date(Date.parse(iso + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10);
+}
+function clockText(seconds) {
+  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+}
+function trained(iso) {
+  return (state.days[iso] && state.days[iso].seconds || 0) >= targetSeconds;
+}
+function todaySessions(iso) {
+  const day = state.days[iso];
+  return day ? (day.sessions || 0) : 0;
+}
+function approachStars(number) {
+  return [2, 5, 7][number - 1] || 8;
+}
+function savedLesson(lesson) {
+  return state.lessons[lesson.id] || {answers: {}, draft: '', spoken: false, revealed: false, collected: false};
+}
+function changeLesson(lesson) {
+  if (!state.lessons[lesson.id]) state.lessons[lesson.id] = savedLesson(lesson);
+  return state.lessons[lesson.id];
+}
+function answeredCount(lesson) {
+  const record = savedLesson(lesson);
+  return lesson.questions.filter(function (_, index) {
+    return record.answers[index] && Number.isInteger(record.answers[index].chosen);
+  }).length;
+}
+function correctCount(lesson) {
+  const record = savedLesson(lesson);
+  return lesson.questions.filter(function (question, index) {
+    return record.answers[index] && record.answers[index].chosen === question.correct;
+  }).length;
+}
+function collected(lesson) {
+  return savedLesson(lesson).collected === true;
+}
+function rewardLedger(today) {
+  const start = state.rewardRulesSince || today;
+  let bonusBalance = 0;
+  let timed = 0;
+  let streakStars = 0;
+  let bestStreak = 0;
+  let streak = 0;
+  let deductions = 0;
+  let monitoring = null;
+  const history = [];
+  for (let date = start; date <= today; date = nextDay(date)) {
+    const day = state.days[date];
+    const qualified = trained(date);
+    if (qualified && !monitoring) monitoring = date;
+    const timeStars = (day && day.sessionStars) || 0;
+    const seriesAward = qualified && streak > 0 ? 2 : 0;
+    timed += timeStars;
+    streakStars += seriesAward;
+    bonusBalance += timeStars + seriesAward;
+    const missed = !qualified && date < today && monitoring && date >= monitoring;
+    const loss = missed ? Math.min(10, bonusBalance) : 0;
+    if (missed) {
+      bonusBalance -= loss;
+      deductions += loss;
+    }
+    if (qualified) {
+      streak += 1;
+      bestStreak = Math.max(bestStreak, streak);
+    } else if (date < today) {
+      streak = 0;
+    }
+    if (missed || (day && day.seconds) || date === today) {
+      history.push({date: date, missed: Boolean(missed), loss: loss, timeStars: timeStars, seriesAward: seriesAward, qualified: qualified});
+    }
+  }
+  return {bonusBalance: bonusBalance, timed: timed, streakStars: streakStars, bestStreak: bestStreak,
+    streak: streak, deductions: deductions, monitoring: monitoring, history: history};
+}
+function score() {
+  const today = dayKey();
+  const ledger = rewardLedger(today);
+  const lessonBadges = lessons.filter(collected).length;
+  const quizStars = lessons.reduce(function (sum, lesson) { return sum + correctCount(lesson); }, 0);
+  return Object.assign({}, ledger, {
+    lessonBadges: lessonBadges,
+    quizStars: quizStars,
+    todaySeconds: state.days[today] ? state.days[today].seconds || 0 : 0,
+    todayBonuses: todaySessions(today),
+    stars: ledger.bonusBalance + 2 * lessonBadges + quizStars
+  });
+}
+function currentSession() {
+  return state.session && state.session.day === dayKey() ? state.session : null;
+}
+
+const clock = {running: false, lastActivity: 0, remainder: 0, reason: 'ready', manualHold: false, windowFocused: true};
+const timerMessages = {
+  ready: P('Licznik uruchamia się automatycznie po otwarciu nauki.', 'Таймер запускается автоматически при входе в раздел.'),
+  working: P('Czas zapisuje się po kliknięciu, przewinięciu lub wpisaniu odpowiedzi.', 'Время подтверждается нажатием, прокруткой или вводом ответа.'),
+  idle: P('Pauza po 2 minutach bez działania. Czas od ostatniego działania nie został doliczony.', 'Пауза после 2 минут бездействия. Время с последнего действия не засчитано.'),
+  hidden: P('Pauza po opuszczeniu strony. Licznik ruszy po powrocie do nauki.', 'Пауза после ухода со страницы. Таймер продолжится при возвращении к занятиям.'),
+  manual: P('Ręczna pauza. Kliknij „Wznów”, kiedy wrócisz do nauki.', 'Ручная пауза. Нажми «Продолжить», когда вернёшься к занятиям.'),
+  finished: P('Sesja zakończona. Odpocznij przed kolejną.', 'Подход завершён. Отдохни перед следующим.'),
+  limit: P('Zaliczono 15 minut. Czas na przerwę.', 'Засчитано 15 минут. Время сделать перерыв.')
+};
+function studyVisible() {
+  return location.hash !== '#nagrody' && !document.hidden && clock.windowFocused;
+}
+function cooldown(today, now) {
+  const previous = state.days[previousDay(today)];
+  const current = state.days[today];
+  const until = Math.max(current && current.nextAt || 0, previous && previous.nextAt || 0);
+  return Math.max(0, Math.ceil((until - (now || Date.now())) / 1000));
+}
+function closeSession(session, now) {
+  session.closed = true;
+  if (session.rewarded && state.days[session.day]) state.days[session.day].nextAt = (now || Date.now()) + breakMs;
+}
+function awardSession(session, day) {
+  if (session.seconds < targetSeconds || session.rewarded) return;
+  session.rewarded = true;
+  const ordinal = todaySessions(session.day) + 1;
+  day.sessions = (day.sessions || 0) + 1;
+  day.sessionStars = (day.sessionStars || 0) + approachStars(ordinal);
+}
+function refreshTimer(now) {
+  const toggle = document.getElementById('toggle-timer');
+  if (!toggle) return;
+  const current = currentSession();
+  const confirmed = current ? current.seconds || 0 : 0;
+  const provisional = clock.running ? Math.floor((Math.max(0, (now || Date.now()) - clock.lastActivity) + clock.remainder) / 1000) : 0;
+  const shown = Math.min(limitSeconds, confirmed + provisional);
+  const wait = !current || current.closed ? cooldown(dayKey(), now || Date.now()) : 0;
+  toggle.disabled = wait > 0;
+  const label = clock.running ? P('Wstrzymaj', 'Пауза') : current && current.closed ? P('Nowa sesja', 'Новый подход') : current ? P('Wznów', 'Продолжить') : P('Zacznij', 'Начать');
+  toggle.innerHTML = t(label);
+  document.getElementById('end-timer').disabled = !current || current.closed;
+  document.getElementById('timer-clock').textContent = clockText(shown);
+  document.getElementById('time-bar').value = confirmed;
+  document.getElementById('timer-confirmed').textContent = clockText(confirmed);
+  const reason = clock.running ? 'working' : current && current.closed && confirmed >= limitSeconds ? 'limit' : clock.reason;
+  const status = document.getElementById('timer-status');
+  if (status.dataset.reason !== reason) {
+    status.dataset.reason = reason;
+    status.innerHTML = t(timerMessages[reason] || timerMessages.ready);
+  }
+  const today = dayKey();
+  const dailySeconds = state.days[today] ? state.days[today].seconds || 0 : 0;
+  const sessions = todaySessions(today);
+  const nextAward = approachStars(sessions + 1);
+  const waitText = wait ? '<br>' + t(P('Następne podejście za ' + clockText(wait) + '.', 'Следующий подход через ' + clockText(wait) + '.')) : '';
+  const sessionText = current && current.rewarded && !current.closed
+    ? t(P('Bonus za to podejście jest już przyznany.', 'Бонус за этот подход уже начислен.'))
+    : t(P('Za pełne 10 minut: +' + nextAward + ' ★.', 'За полные 10 минут: +' + nextAward + ' ★.'));
+  document.getElementById('timer-today').innerHTML =
+    t(P('Dzisiaj ' + clockText(dailySeconds) + ' · zaliczone podejścia: ' + sessions,
+      'Сегодня ' + clockText(dailySeconds) + ' · засчитано подходов: ' + sessions)) + '<br>' + sessionText + waitText;
+}
+function stopTimer(reason) {
+  clock.running = false;
+  clock.reason = reason;
+  clock.remainder = 0;
+  refreshTimer();
+}
+function startTimer(now) {
+  now = now || Date.now();
+  if (!studyVisible() || clock.running || clock.manualHold) return;
+  let session = currentSession();
+  if (!session || session.closed) {
+    if (cooldown(dayKey(), now) > 0) return;
+    session = {day: dayKey(), seconds: 0, rewarded: false, closed: false};
+    state.session = session;
+    save();
+  }
+  clock.running = true;
+  clock.reason = 'working';
+  clock.lastActivity = now;
+  clock.remainder = 0;
+  refreshTimer(now);
+}
+function confirmStudyInterval(now) {
+  now = now || Date.now();
+  if (!clock.running) return;
+  const session = currentSession();
+  if (!studyVisible() || !session || session.closed) {
+    stopTimer('hidden');
+    return;
+  }
+  if (now < clock.lastActivity || now - clock.lastActivity >= idleMs) {
+    stopTimer('idle');
+    return;
+  }
+  const elapsed = now - clock.lastActivity + clock.remainder;
+  const counted = Math.min(Math.floor(elapsed / 1000), limitSeconds - session.seconds);
+  clock.lastActivity = now;
+  clock.remainder = elapsed % 1000;
+  if (!counted) return;
+  const day = state.days[session.day] || (state.days[session.day] = {seconds: 0, sessions: 0, sessionStars: 0});
+  session.seconds += counted;
+  day.seconds += counted;
+  awardSession(session, day);
+  if (session.seconds >= limitSeconds) {
+    closeSession(session, now);
+    clock.manualHold = true;
+    stopTimer('limit');
+  }
+  save();
+  refreshTimer(now);
+  refreshScore();
+}
+function registerStudyActivity(event) {
+  if (!event.isTrusted || event.repeat || !studyVisible()) return;
+  if (event.target instanceof Element && event.target.closest('#toggle-timer, #end-timer')) return;
+  if (clock.manualHold) return;
+  if (!clock.running) {
+    startTimer(Date.now());
+    return;
+  }
+  confirmStudyInterval(Date.now());
+}
+function toggleTimer() {
+  if (clock.running) {
+    confirmStudyInterval();
+    clock.manualHold = true;
+    if (clock.running) stopTimer('manual');
+    return;
+  }
+  clock.manualHold = false;
+  startTimer();
+}
+function endTimer() {
+  confirmStudyInterval();
+  const session = currentSession();
+  if (!session || session.closed) return;
+  closeSession(session);
+  clock.manualHold = true;
+  stopTimer('finished');
+  save();
+}
+function sessionCard() {
+  return '<section class="card session" aria-labelledby="session-title">' +
+    '<h2 id="session-title">' + t(P('Krótka sesja', 'Короткий подход')) + '</h2>' +
+    '<div class="clock"><strong id="timer-clock">0:00</strong><span> / 15:00</span></div>' +
+    '<progress class="bar" id="time-bar" max="900" value="0" aria-label="Czas sesji"></progress>' +
+    '<p class="small">' + t(P('Zaliczony czas: ', 'Засчитано: ')) + '<strong id="timer-confirmed">0:00</strong></p>' +
+    '<p class="session-status" id="timer-status" role="status"></p>' +
+    '<div class="actions"><button class="btn primary" id="toggle-timer" type="button"></button>' +
+    '<button class="btn" id="end-timer" type="button">' + t(P('Zakończ', 'Завершить')) + '</button></div>' +
+    '<p id="timer-today" class="small timed-note"></p>' +
+    '<p class="warn storage" hidden>' + t(P('Ta przeglądarka może nie zapisywać postępu po zamknięciu.', 'Этот браузер может не сохранить прогресс после закрытия.')) + '</p>' +
+    '</section>';
+}
+function metrics() {
+  return '<div class="metrics">' +
+    '<div><strong class="value" data-score="stars">0</strong><span class="label">' + t(P('Gwiazdki', 'Звёзды')) + '</span></div>' +
+    '<div><strong class="value" data-score="streak">0</strong><span class="label">' + t(P('Dni z rzędu', 'Дней подряд')) + '</span></div>' +
+    '<div><strong class="value" data-score="badges">0</strong><span class="label">' + t(P('Odznaki', 'Значки')) + '</span></div>' +
+    '</div>';
+}
+function refreshScore() {
+  const current = score();
+  document.querySelectorAll('[data-score]').forEach(function (node) {
+    const key = node.dataset.score;
+    const values = {stars: String(current.stars), streak: String(current.streak), badges: current.lessonBadges + '/' + lessons.length};
+    if (node.textContent !== values[key]) node.textContent = values[key];
+  });
+  document.querySelectorAll('.penalty-notice').forEach(function (node) {
+    const penalty = current.history.slice().reverse().find(function (entry) { return entry.missed; });
+    if (!penalty) {
+      node.hidden = true;
+      return;
+    }
+    node.innerHTML = t(P('Opuszczony dzień ' + penalty.date + ': −' + penalty.loss + ' ★ z puli bonusów (kara do −10 ★). Seria została przerwana.',
+      'Пропущенный день ' + penalty.date + ': −' + penalty.loss + ' ★ из бонусов (штраф до −10 ★). Серия прервалась.'));
+    node.hidden = false;
+  });
+  document.querySelectorAll('.outline .index').forEach(function (node, index) {
+    if (collected(lessons[index])) {
+      node.classList.add('done');
+      node.textContent = '✓';
+    }
+  });
+}
+const storageNote = '<p class="warn storage small" hidden>' +
+  t(P('Ta przeglądarka może nie zapisywać postępu po zamknięciu.', 'Этот браузер может не сохранить прогресс после закрытия.')) + '</p>';
+function rulesCard() {
+  const rules = [
+    P('Ucz się w krótkich podejściach po 10–15 minut. Timer startuje po wejściu na stronę.', 'Занимайся короткими подходами по 10–15 минут. Таймер запускается при входе на страницу.'),
+    P('Po 2 minutach bez kliknięcia, przewinięcia lub wpisania odpowiedzi timer się zatrzymuje. Czas od ostatniego działania nie jest liczony.', 'Если 2 минуты не нажимать, не прокручивать и не вводить ответы, таймер остановится. Время после последнего действия не засчитывается.'),
+    P('Za poprawnie rozwiązane zadanie +1 ★, za odznakę lekcji +2 ★.', 'За правильно решённую задачу +1 ★, за значок урока +2 ★.'),
+    P('Podejście po 10 minutach daje bonus: +2 ★, drugie +5, trzecie +7, kolejne +8. Po nim zrób co najmniej 30 minut przerwy.', 'Подход от 10 минут даёт бонус: +2 ★, второй +5, третий +7, каждый следующий +8. После него сделай перерыв не менее 30 минут.'),
+    P('10 aktywnych minut dziennie podtrzymuje serię; każdy kolejny dzień z rzędu dodaje +2 ★.', '10 активных минут в день поддерживают серию; каждый следующий день подряд добавляет +2 ★.'),
+    P('Po rozpoczęciu serii pełny opuszczony dzień przerywa ją i odejmuje do 10 ★ z puli bonusów. Gwiazdki za lekcje i zadania pozostają.', 'После начала серии целый пропущенный день прерывает её и отнимает до 10 ★ из бонусов. Звёзды за уроки и задания сохраняются.')
+  ];
+  return '<section class="card guide"><h2>' + t(P('Zasady zdobywania nagród', 'Как начисляются награды')) + '</h2><ul>' +
+    rules.map(function (rule) { return '<li>' + t(rule) + '</li>'; }).join('') + '</ul></section>';
+}
+function outline() {
+  return '<ol class="outline">' + lessons.map(function (lesson, index) {
+    const done = collected(lesson);
+    const answered = answeredCount(lesson);
+    const total = lesson.questions.length;
+    const status = done ? P('Ukończona', 'Пройден') : answered ? P(answered + '/' + total + ' zadań', answered + '/' + total + ' заданий') : P('10–15 min', '10–15 мин');
+    return '<li><a href="#' + esc(lesson.id) + '"><span class="index ' + (done ? 'done' : '') + '">' + (done ? '✓' : String(index + 1).padStart(2, '0')) +
+      '</span><span class="name">' + t(lesson.title) + '<span class="small">' + t(status) + '</span></span><span class="trail" aria-hidden="true">→</span></a></li>';
+  }).join('') + '</ol>';
+}
+function renderHome() {
+  const resume = lessons.find(function (lesson) { return lesson.id === state.lastLesson && !collected(lesson); }) ||
+    lessons.find(function (lesson) { return !collected(lesson); }) || lessons[lessons.length - 1];
+  const button = state.lastLesson && !collected(resume) ? P('Wróć do lekcji', 'Вернуться к уроку') :
+    collected(resume) ? P('Powtórz', 'Повторить') : P('Otwórz lekcję', 'Открыть урок');
+  screen.innerHTML = '<section class="hero"><div>' +
+    '<h1 id="home-title" tabindex="-1">' + t(P('Fizyka w krótkich sesjach', 'Физика короткими подходами')) + '</h1>' +
+    '<p>' + t(P('Elektryczność i magnetyzm bez nauki na pamięć: krótkie wyjaśnienia, przykłady, symulacje i pytania po polsku.', 'Электричество и магнетизм без зубрёжки: простые объяснения, примеры, симуляции и вопросы по-польски.')) + '</p>' +
+    '<div class="actions"><a class="btn gold" href="#' + esc(resume.id) + '">' + t(button) + '</a><a class="btn" href="#silnik">' + t(P('Od prądu do silnika', 'От тока к двигателю')) + '</a></div>' +
+    '</div><div class="hero-symbol" aria-hidden="true">Ω ∿ ↻</div></section>' +
+    '<div class="layout"><section><div class="section-head"><h2 id="outline-title">' + t(P('Spis treści', 'Оглавление')) + '</h2>' +
+    '<p>' + t(P('Tematy 11–17 z działu „Elektryczność i magnetyzm” oraz powtórzenie. Każda odpowiedź ma podpowiedź i wyjaśnienie.', 'Темы 11–17 из раздела «Электричество и магнетизм» и повторение. В каждом задании есть подсказка и объяснение.')) + '</p></div>' +
+    '<section class="card">' + outline() + '</section></section><aside>' + sessionCard() +
+    '<section class="card overview"><h2>' + t(P('Twój postęp', 'Твой прогресс')) + '</h2>' + metrics() +
+    '<p class="penalty-notice warn small" hidden></p><div class="actions"><a class="btn" href="#nagrody">' + t(P('Zobacz odznaki', 'Посмотреть награды')) + '</a></div>' + storageNote + '</section>' +
+    rulesCard() + '</aside></div>';
+}
+function explanation(lesson) {
+  return '<section class="card"><h2>' + t(P('Zrozum temat', 'Разберись в теме')) + '</h2>' +
+    '<p class="goal">' + t(lesson.goal) + '</p>' +
+    lesson.sections.map(function (section) {
+      return '<section class="explain"><h3>' + t(section.title) + '</h3><p>' + t(section.text) + '</p></section>';
+    }).join('') +
+    '<div class="example"><strong>' + t(P('Przykład', 'Пример')) + '</strong><p>' + t(lesson.example) + '</p></div></section>';
+}
+function ohmDemo() {
+  return '<section class="demo" aria-label="Symulacja prawa Ohma"><h3>' + t(P('Symulacja prawa Ohma', 'Симуляция закона Ома')) + '</h3>' +
+    '<p class="small">' + t(P('Zmieniaj napięcie i opór. Zobacz, jak zmienia się prąd.', 'Меняй напряжение и сопротивление. Смотри, как меняется ток.')) + '</p>' +
+    '<div class="demo-controls">' +
+    '<label><span>' + t(P('Napięcie U', 'Напряжение U')) + '</span><input id="ohm-u" type="range" min="1" max="12" step="0.5" value="6"><strong><output id="ohm-u-out">6</output> V</strong></label>' +
+    '<label><span>' + t(P('Opór R', 'Сопротивление R')) + '</span><input id="ohm-r" type="range" min="1" max="30" step="1" value="12"><strong><output id="ohm-r-out">12</output> Ω</strong></label></div>' +
+    '<div class="demo-output"><span>' + t(P('Natężenie prądu I = U / R', 'Сила тока I = U / R')) + '</span><strong id="ohm-i">0,5 A</strong></div>' +
+    '<div class="demo-result" id="ohm-note" role="status"></div></section>';
+}
+function circuitDemo() {
+  return '<section class="demo"><h3>' + t(P('Mini-ćwiczenie: dobierz miernik', 'Мини-упражнение: выбери прибор')) + '</h3>' +
+    '<p class="small">' + t(P('Wybierz przyrząd, a potem zobacz, jak go podłączyć.', 'Выбери прибор и посмотри, как его подключать.')) + '</p>' +
+    '<div class="demo-buttons"><button class="btn" type="button" data-circuit="ammeter">' + t(P('Amperomierz', 'Амперметр')) + '</button>' +
+    '<button class="btn" type="button" data-circuit="voltmeter">' + t(P('Woltomierz', 'Вольтметр')) + '</button>' +
+    '<button class="btn" type="button" data-circuit="ohmmeter">' + t(P('Omomierz', 'Омметр')) + '</button></div>' +
+    '<div class="demo-result" id="circuit-result" role="status">' + t(P('Wybierz przyrząd.', 'Выбери прибор.')) + '</div></section>';
+}
+function powerDemo() {
+  return '<section class="demo"><h3>' + t(P('Symulacja: moc urządzeń', 'Симуляция: мощность приборов')) + '</h3>' +
+    '<p class="small">' + t(P('To przykład rachunkowy dla napięcia 230 V, nie instrukcja do sprawdzania domowej instalacji.', 'Это учебный расчёт при напряжении 230 В, а не инструкция по проверке домашней проводки.')) + '</p>' +
+    '<div class="demo-controls"><label><span>' + t(P('Moc P', 'Мощность P')) + '</span><input id="power-p" type="range" min="100" max="4000" step="100" value="1000"><strong><output id="power-p-out">1000</output> W</strong></label></div>' +
+    '<div class="demo-output"><span>' + t(P('Prąd I = P / 230 V', 'Ток I = P / 230 В')) + '</span><strong id="power-i">4,35 A</strong></div>' +
+    '<div class="demo-result" id="power-note" role="status"></div></section>';
+}
+function magnetDemo() {
+  return '<section class="demo"><h3>' + t(P('Symulacja: bieguny magnesów', 'Симуляция: полюса магнитов')) + '</h3>' +
+    '<p class="small">' + t(P('Wybierz bieguny skierowane do siebie.', 'Выбери полюса, обращённые друг к другу.')) + '</p>' +
+    '<div class="demo-controls">' +
+    '<label><span>' + t(P('Biegun pierwszego magnesu', 'Полюс первого магнита')) + '</span><select id="pole-left"><option value="N">N</option><option value="S">S</option></select><strong></strong></label>' +
+    '<label><span>' + t(P('Biegun drugiego magnesu', 'Полюс второго магнита')) + '</span><select id="pole-right"><option value="S">S</option><option value="N">N</option></select><strong></strong></label></div>' +
+    '<div class="sim-track"><span class="pole" id="pole-left-view">N</span><span class="wire"></span><span id="pole-arrow" class="arrow">← →</span><span class="wire"></span><span class="pole south" id="pole-right-view">S</span></div>' +
+    '<div class="demo-result" id="magnet-result" role="status"></div></section>';
+}
+function coilDemo() {
+  return '<section class="demo"><h3>' + t(P('Symulacja: elektromagnes', 'Симуляция: электромагнит')) + '</h3>' +
+    '<p class="small">' + t(P('Zmień liczbę zwojów i sprawdź, co wzmacnia pole.', 'Измени число витков и проверь, что усиливает поле.')) + '</p>' +
+    '<div class="demo-controls"><label><span>' + t(P('Liczba zwojów', 'Число витков')) + '</span><input id="coil-turns" type="range" min="5" max="40" step="5" value="20"><strong><output id="coil-turns-out">20</output></strong></label></div>' +
+    '<label class="small"><input id="iron-core" type="checkbox" checked> ' + t(P('Włóż żelazny rdzeń', 'Добавить железный сердечник')) + '</label>' +
+    '<div class="demo-result" id="coil-result" role="status"></div></section>';
+}
+function motorDemo() {
+  return '<section class="demo"><h3>' + t(P('Symulacja: kierunek obrotu', 'Симуляция: направление вращения')) + '</h3>' +
+    '<p class="small">' + t(P('Odwróć kierunek prądu i obserwuj, co dzieje się z ramką.', 'Измени направление тока и посмотри, что происходит с рамкой.')) + '</p>' +
+    '<div class="sim-track"><span class="pole">N</span><span class="wire"></span><strong id="motor-arrow" class="arrow">↻</strong><span class="wire"></span><span class="pole south">S</span></div>' +
+    '<div class="demo-buttons"><button class="btn" type="button" id="motor-reverse" aria-pressed="false">' + t(P('Odwróć prąd', 'Изменить направление тока')) + '</button></div>' +
+    '<div class="demo-result" id="motor-result" role="status"></div></section>';
+}
+function demoMarkup(type) {
+  if (type === 'ohm') return ohmDemo();
+  if (type === 'circuit') return circuitDemo();
+  if (type === 'power') return powerDemo();
+  if (type === 'magnets') return magnetDemo();
+  if (type === 'coil') return coilDemo();
+  if (type === 'motor') return motorDemo();
+  return '';
+}
+function bindDemo(type) {
+  if (type === 'ohm') {
+    const voltage = document.getElementById('ohm-u');
+    const resistance = document.getElementById('ohm-r');
+    function update() {
+      const u = Number(voltage.value);
+      const r = Number(resistance.value);
+      const current = u / r;
+      document.getElementById('ohm-u-out').textContent = String(u).replace('.', ',');
+      document.getElementById('ohm-r-out').textContent = String(r);
+      document.getElementById('ohm-i').textContent = current.toLocaleString('pl-PL', {maximumFractionDigits: 2}) + ' A';
+      document.getElementById('ohm-note').innerHTML = t(P('Większe U zwiększa prąd, a większy R go zmniejsza.', 'Большее U увеличивает ток, а большее R его уменьшает.'));
+    }
+    voltage.addEventListener('input', update);
+    resistance.addEventListener('input', update);
+    update();
+  }
+  if (type === 'circuit') {
+    const messages = {
+      ammeter: P('Amperomierz łączymy szeregowo — prąd badanego elementu ma przez niego przepływać.', 'Амперметр подключают последовательно: ток исследуемого элемента должен проходить через него.'),
+      voltmeter: P('Woltomierz łączymy równolegle — mierzy różnicę napięcia między końcami elementu.', 'Вольтметр подключают параллельно: он измеряет напряжение между концами элемента.'),
+      ohmmeter: P('Omomierz podłączamy tylko do elementu odłączonego od zasilania.', 'Омметр подключают только к элементу, отключённому от источника питания.')
+    };
+    document.querySelectorAll('[data-circuit]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        document.getElementById('circuit-result').innerHTML = t(messages[button.dataset.circuit]);
+      });
+    });
+  }
+  if (type === 'power') {
+    const input = document.getElementById('power-p');
+    function update() {
+      const power = Number(input.value);
+      const current = power / 230;
+      document.getElementById('power-p-out').textContent = String(power);
+      document.getElementById('power-i').textContent = current.toLocaleString('pl-PL', {maximumFractionDigits: 2}) + ' A';
+      document.getElementById('power-note').innerHTML = current > 16
+        ? t(P('W ćwiczeniu wynik przekracza 16 A — nie testuj tego na domowej instalacji.', 'В учебном примере результат больше 16 А — не проверяй это на домашней проводке.'))
+        : t(P('To tylko obliczenie: I = P / U. Nie wykonuj pomiarów w gniazdku.', 'Это только расчёт: I = P / U. Не измеряй ток в розетке.'));
+    }
+    input.addEventListener('input', update);
+    update();
+  }
+  if (type === 'magnets') {
+    const left = document.getElementById('pole-left');
+    const right = document.getElementById('pole-right');
+    function update() {
+      const same = left.value === right.value;
+      document.getElementById('pole-left-view').textContent = left.value;
+      document.getElementById('pole-left-view').className = 'pole' + (left.value === 'S' ? ' south' : '');
+      document.getElementById('pole-right-view').textContent = right.value;
+      document.getElementById('pole-right-view').className = 'pole' + (right.value === 'S' ? ' south' : '');
+      document.getElementById('pole-arrow').textContent = same ? '←   →' : '→   ←';
+      document.getElementById('magnet-result').innerHTML = t(same
+        ? P('Bieguny jednoimienne odpychają się.', 'Одноимённые полюса отталкиваются.')
+        : P('Bieguny różnoimienne przyciągają się.', 'Разноимённые полюса притягиваются.'));
+    }
+    left.addEventListener('change', update);
+    right.addEventListener('change', update);
+    update();
+  }
+  if (type === 'coil') {
+    const turns = document.getElementById('coil-turns');
+    const core = document.getElementById('iron-core');
+    function update() {
+      document.getElementById('coil-turns-out').textContent = turns.value;
+      document.getElementById('coil-result').innerHTML = core.checked
+        ? t(P('Więcej zwojów i żelazny rdzeń wzmacniają elektromagnes.', 'Большее число витков и железный сердечник усиливают электромагнит.'))
+        : t(P('Więcej zwojów wzmacnia cewkę; żelazny rdzeń dodatkowo wzmacnia pole.', 'Большее число витков усиливает катушку; железный сердечник дополнительно усиливает поле.'));
+    }
+    turns.addEventListener('input', update);
+    core.addEventListener('change', update);
+    update();
+  }
+  if (type === 'motor') {
+    const button = document.getElementById('motor-reverse');
+    button.addEventListener('click', function () {
+      const reversed = button.getAttribute('aria-pressed') !== 'true';
+      button.setAttribute('aria-pressed', String(reversed));
+      document.getElementById('motor-arrow').textContent = reversed ? '↺' : '↻';
+      document.getElementById('motor-result').innerHTML = t(reversed
+        ? P('Po odwróceniu kierunku prądu kierunek obrotu ramki także się zmienia.', 'После изменения направления тока направление вращения рамки тоже меняется.')
+        : P('Przywrócono początkowy kierunek prądu i obrotu.', 'Восстановлены исходное направление тока и вращения.'));
+    });
+    document.getElementById('motor-result').innerHTML = t(P('W polu magnesu siła działa na przewodnik z prądem.', 'В магнитном поле сила действует на проводник с током.'));
+  }
+}
+function quizMarkup(lesson) {
+  return '<section class="card quiz"><h2>' + t(P('Sprawdź, co rozumiesz', 'Проверь, что понял')) + '</h2>' +
+    '<p class="quiz-intro small">' + t(P('Za poprawną odpowiedź dostajesz +1 ★. Możesz wybrać „Nie wiem” i przeczytać wyjaśnienie — bez kary.', 'За правильный ответ начисляется +1 ★. Можно выбрать «Не знаю» и прочитать объяснение — без штрафа.')) + '</p>' +
+    lesson.questions.map(function (question, index) {
+      return '<article class="quiz-item" id="question-' + index + '"><h3 id="prompt-' + index + '">' + (index + 1) + '. ' + t(question.prompt) + '</h3>' +
+        '<div class="options" role="group" aria-labelledby="prompt-' + index + '"></div>' +
+        '<div class="quiz-actions"><button type="button" class="btn" data-unknown="' + index + '">' + t(P('Nie wiem', 'Не знаю')) + '</button></div>' +
+        '<p class="feedback" role="status"></p></article>';
+    }).join('') + '</section>';
+}
+function paintQuestion(lesson, index) {
+  const question = lesson.questions[index];
+  const item = document.getElementById('question-' + index);
+  if (!item) return;
+  const options = item.querySelector('.options');
+  const feedback = item.querySelector('.feedback');
+  const record = savedLesson(lesson);
+  const answer = record.answers[index];
+  const solved = Boolean(answer && answer.chosen === question.correct);
+  options.innerHTML = question.choices.map(function (choice, choiceIndex) {
+    const selected = answer && answer.chosen === choiceIndex;
+    let css = selected ? (solved ? 'correct' : 'wrong') : '';
+    return '<button type="button" data-answer="' + choiceIndex + '" class="' + css + '"' + (solved ? ' disabled' : '') + '>' + t(choice) + '</button>';
+  }).join('');
+  const unknown = item.querySelector('[data-unknown]');
+  unknown.disabled = solved;
+  if (!answer) {
+    feedback.innerHTML = '';
+    feedback.classList.remove('retry');
+  } else if (solved) {
+    feedback.innerHTML = '<strong>' + t(P('✓ Poprawnie · +1 ★', '✓ Верно · +1 ★')) + '</strong><br>' + t(question.why);
+    feedback.classList.remove('retry');
+  } else if (answer.chosen === -1) {
+    feedback.innerHTML = '<strong>' + t(P('Podpowiedź', 'Подсказка')) + '</strong> ' + t(question.hint) +
+      '<p><strong>' + t(P('Wyjaśnienie', 'Объяснение')) + '</strong> ' + t(question.why) + '</p>';
+    feedback.classList.add('retry');
+  } else {
+    feedback.innerHTML = '<strong>' + t(P('Spróbuj jeszcze raz', 'Попробуй ещё раз')) + '</strong><br>' + t(question.hint);
+    feedback.classList.add('retry');
+  }
+  options.querySelectorAll('[data-answer]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      const current = changeLesson(lesson);
+      const old = current.answers[index];
+      const chosen = Number(button.dataset.answer);
+      current.answers[index] = {chosen: chosen, first: old && Number.isInteger(old.first) ? old.first : chosen,
+        tries: (old && old.tries || 0) + 1};
+      save();
+      paintQuestion(lesson, index);
+      refreshScore();
+      refreshClaim(lesson);
+    });
+  });
+  unknown.addEventListener('click', function () {
+    const current = changeLesson(lesson);
+    const old = current.answers[index];
+    current.answers[index] = {chosen: -1, first: old && Number.isInteger(old.first) ? old.first : -1,
+      tries: (old && old.tries || 0) + 1};
+    save();
+    paintQuestion(lesson, index);
+    refreshScore();
+    refreshClaim(lesson);
+  });
+}
+function speakingCard(lesson) {
+  return '<section class="card recall"><h2>' + t(P('Odpowiedz po polsku', 'Ответь по-польски')) + '</h2>' +
+    '<p>' + t(lesson.recall) + '</p>' +
+    '<label class="small" for="recall-draft">' + t(P('Napisz krótką odpowiedź albo powiedz ją na głos.', 'Напиши короткий ответ или произнеси его вслух.')) + '</label>' +
+    '<textarea id="recall-draft" rows="3" maxlength="1300" lang="pl"></textarea>' +
+    '<label class="small"><input type="checkbox" id="spoken"> ' + t(P('Powiedziałem odpowiedź na głos', 'Я произнёс ответ вслух')) + '</label>' +
+    '<div class="actions"><button class="btn" type="button" id="reveal">' + t(P('Porównaj z przykładem', 'Сравнить с примером')) + '</button></div>' +
+    '<div class="model" id="example-answer" hidden><strong>' + t(P('Przykładowa odpowiedź', 'Пример ответа')) + '</strong><p>' + t(lesson.model) + '</p></div></section>';
+}
+function bindSpeaking(lesson) {
+  const draft = document.getElementById('recall-draft');
+  const spoken = document.getElementById('spoken');
+  const reveal = document.getElementById('reveal');
+  const example = document.getElementById('example-answer');
+  const saved = savedLesson(lesson);
+  draft.value = saved.draft || '';
+  spoken.checked = saved.spoken === true;
+  function sync() {
+    const current = savedLesson(lesson);
+    example.hidden = current.revealed !== true;
+    reveal.disabled = current.revealed || (!draft.value.trim() && !spoken.checked);
+  }
+  draft.addEventListener('input', function () {
+    changeLesson(lesson).draft = draft.value.slice(0, 1300);
+    save();
+    sync();
+  });
+  spoken.addEventListener('change', function () {
+    changeLesson(lesson).spoken = spoken.checked;
+    save();
+    sync();
+  });
+  reveal.addEventListener('click', function () {
+    changeLesson(lesson).revealed = true;
+    save();
+    sync();
+    refreshClaim(lesson);
+    example.focus({preventScroll: true});
+  });
+  sync();
+}
+function refreshClaim(lesson) {
+  const button = document.getElementById('claim-badge');
+  const status = document.getElementById('claim-status');
+  if (!button || !status) return;
+  const done = collected(lesson);
+  const record = savedLesson(lesson);
+  const allAnswered = answeredCount(lesson) === lesson.questions.length;
+  const possible = allAnswered && record.revealed;
+  button.disabled = done || !possible;
+  button.innerHTML = done ? t(P('Odebrana', 'Получен')) : t(P('Odbierz odznakę', 'Забрать значок'));
+  status.innerHTML = done ? t(P('+2 ★. Odznaka jest w kolekcji.', '+2 ★. Значок добавлен в коллекцию.')) :
+    possible ? t(P('Porównano odpowiedź. Możesz odebrać odznakę.', 'Ответ сравнен с примером. Можно забрать значок.')) :
+      t(P('Odpowiedz na zadania i porównaj swoją odpowiedź z przykładem.', 'Ответь на задания и сравни свой ответ с примером.'));
+}
+function lessonNav(lesson) {
+  const index = lessons.indexOf(lesson);
+  const previous = lessons[index - 1];
+  const next = lessons[index + 1];
+  return '<nav class="lesson-nav" aria-label="Sąsiednie lekcje">' +
+    '<a class="btn" href="#' + (previous ? previous.id : 'spis') + '">' + t(previous ? P('← Poprzednia lekcja', '← Предыдущий урок') : P('← Spis treści', '← Оглавление')) + '</a>' +
+    '<a class="btn" href="#' + (next ? next.id : 'nagrody') + '">' + t(next ? P('Następna lekcja →', 'Следующий урок →') : P('Zobacz nagrody →', 'Посмотреть награды →')) + '</a></nav>';
+}
+function renderLesson(lesson) {
+  const index = lessons.indexOf(lesson);
+  state.lastLesson = lesson.id;
+  screen.innerHTML = '<div class="breadcrumb"><a href="#spis">' + t(P('Spis treści', 'Оглавление')) + '</a><span aria-hidden="true">›</span>' +
+    '<span>' + t(P('Temat ' + (index + 1) + ' z ' + lessons.length, 'Тема ' + (index + 1) + ' из ' + lessons.length)) + '</span></div>' +
+    '<header class="lesson-header"><div><h1 id="lesson-title" tabindex="-1">' + t(lesson.title) + '</h1><p>' + t(lesson.intro) + '</p>' +
+    '<p class="small">' + t(P('Podręcznik · s. ' + lesson.pages, 'Учебник · стр. ' + lesson.pages)) + '</p></div><span class="stamp" aria-hidden="true">' + esc(lesson.mark) + '</span></header>' +
+    '<div class="lesson-layout"><aside>' + sessionCard() +
+    '<section class="card overview"><h2>' + t(P('Twój postęp', 'Твой прогресс')) + '</h2>' + metrics() +
+    '<p class="penalty-notice warn small" hidden></p><div class="actions"><a class="btn" href="#nagrody">' + t(P('Kolekcja', 'Коллекция')) + '</a></div></section></aside>' +
+    '<div class="lesson-copy">' + explanation(lesson) +
+    (lesson.demo ? '<section class="card"><h2>' + t(P('Sprawdź na symulacji', 'Проверь на симуляции')) + '</h2>' + demoMarkup(lesson.demo) + '</section>' : '') +
+    quizMarkup(lesson) + speakingCard(lesson) +
+    '<section class="claim card"><div><h3>' + t(lesson.badge) + '</h3><p class="small" id="claim-status" role="status"></p></div><button id="claim-badge" class="btn gold" type="button"></button></section>' +
+    lessonNav(lesson) + '</div></div>';
+  if (lesson.demo) bindDemo(lesson.demo);
+  lesson.questions.forEach(function (_, questionIndex) { paintQuestion(lesson, questionIndex); });
+  bindSpeaking(lesson);
+  document.getElementById('claim-badge').addEventListener('click', function () {
+    const record = changeLesson(lesson);
+    if (record.collected || answeredCount(lesson) !== lesson.questions.length || !record.revealed) return;
+    record.collected = true;
+    save();
+    refreshClaim(lesson);
+    refreshScore();
+  });
+  refreshClaim(lesson);
+}
+function rewardHistory(ledger) {
+  return '<section class="card reward-log"><h2>' + t(P('Dziennik bonusów', 'Журнал бонусов')) + '</h2><ul>' +
+    ledger.history.slice(-14).reverse().map(function (day) {
+      const label = day.missed ? P('Opuszczony dzień', 'Пропуск') : day.qualified ? P('Cel dzienny osiągnięty', 'Дневная цель достигнута') : P('Poniżej 10 minut', 'Меньше 10 минут');
+      const amount = day.missed ? '−' + day.loss : '+' + (day.timeStars + day.seriesAward);
+      return '<li><time datetime="' + day.date + '">' + day.date + '</time><span>' + t(label) + '</span><strong class="' + (day.missed ? 'lost' : '') + '">' + amount + ' ★</strong></li>';
+    }).join('') + '</ul></section>';
+}
+function reportText() {
+  const current = score();
+  const lines = [
+    'ФИЗИКА / FIZYKA — отчёт об учебных занятиях',
+    'Значки: ' + current.lessonBadges + '/' + lessons.length + '; звёзды: ' + current.stars +
+      '; текущая серия: ' + current.streak + ' дн.; лучшая: ' + current.bestStreak + ' дн.',
+    'Бонусы: ' + current.bonusBalance + '; списано за пропуски: ' + current.deductions + '.',
+    ''
+  ];
+  lessons.forEach(function (lesson) {
+    const record = savedLesson(lesson);
+    const first = lesson.questions.filter(function (question, index) {
+      return record.answers[index] && record.answers[index].first === question.correct;
+    }).length;
+    lines.push(lesson.title[1] + ' | ' + lesson.title[0] + ': правильно ' + correctCount(lesson) + '/' + lesson.questions.length +
+      ', с первой попытки ' + first + '; значок ' + (record.collected ? 'получен' : 'ещё не получен') + '.');
+    lesson.questions.forEach(function (question, index) {
+      const answer = record.answers[index];
+      if (!answer || answer.first === question.correct) return;
+      const firstAnswer = answer.first === -1 ? 'Не знаю / Nie wiem' : question.choices[answer.first] ? question.choices[answer.first][1] : '—';
+      lines.push('  ' + (index + 1) + '. ' + question.prompt[1] + ' Первый ответ: ' + firstAnswer + '.');
+    });
+    if (record.draft && record.draft.trim()) lines.push('  Ответ своими словами: ' + record.draft.trim().replace(/\s*\n\s*/g, ' '));
+    else if (record.spoken) lines.push('  Ответ вслух отмечен.');
+  });
+  return lines.join('\n');
+}
+function renderBadges() {
+  const current = score();
+  const cards = lessons.map(function (lesson) {
+    const earned = collected(lesson);
+    return '<div class="badge-card ' + (earned ? 'is-earned' : '') + '"><span class="badge-icon">' + esc(lesson.mark) +
+      '</span><strong>' + t(lesson.badge) + '</strong><span class="small">' + (earned ? t(P('Zdobyta', 'Получен')) : t(P('Do zdobycia', 'Можно получить'))) + '</span></div>';
+  });
+  cards.push('<div class="badge-card ' + (current.bestStreak >= 3 ? 'is-earned' : '') + '"><span class="badge-icon">3×</span><strong>' +
+    t(P('3 dni z rzędu', '3 дня подряд')) + '</strong><span class="small">' + (current.bestStreak >= 3 ? t(P('Zdobyta', 'Получен')) : t(P('Do zdobycia', 'Можно получить'))) + '</span></div>');
+  cards.push('<div class="badge-card ' + (current.bestStreak >= 7 ? 'is-earned' : '') + '"><span class="badge-icon">7×</span><strong>' +
+    t(P('7 dni z rzędu', '7 дней подряд')) + '</strong><span class="small">' + (current.bestStreak >= 7 ? t(P('Zdobyta', 'Получен')) : t(P('Do zdobycia', 'Можно получить'))) + '</span></div>');
+  const today = dayKey();
+  const report = reportText();
+  screen.innerHTML = '<section class="card"><h1 id="prize-title" tabindex="-1">' + t(P('Gwiazdki i odznaki', 'Звёзды и значки')) + '</h1>' +
+    metrics() + '<p class="penalty-notice warn small" hidden></p>' +
+    '<p class="small date-note">' + t(P('Dzisiaj ' + clockText(current.todaySeconds) + ' · cel 10:00 · najlepsza seria: ' + current.bestStreak + ' dni.',
+      'Сегодня ' + clockText(current.todaySeconds) + ' · цель 10:00 · лучшая серия: ' + current.bestStreak + ' дн.')) + '</p>' +
+    '<p class="small date-note">' + t(P('Stałe gwiazdki: ' + current.quizStars + ' za zadania i ' + current.lessonBadges * 2 +
+      ' za odznaki. Pula bonusów: ' + current.bonusBalance + ' ★ (+ ' + current.timed + ' za sesje, + ' + current.streakStars + ' za serię, − ' + current.deductions + ' za opuszczone dni).',
+      'Постоянные звёзды: ' + current.quizStars + ' за задания и ' + current.lessonBadges * 2 +
+      ' за значки. Бонусы: ' + current.bonusBalance + ' ★ (+ ' + current.timed + ' за подходы, + ' + current.streakStars + ' за серию, − ' + current.deductions + ' за пропуски).')) + '</p>' +
+    storageNote + '</section><div class="section-head"><h2>' + t(P('Kolekcja', 'Коллекция')) + '</h2></div><section class="badges">' + cards.join('') + '</section>' +
+    rewardHistory(current) + rulesCard() +
+    '<section class="card report"><h2>' + t(P('Raport z nauki', 'Отчёт о занятиях')) + '</h2>' +
+    '<p class="small">' + t(P('Postęp jest zapisany w tej przeglądarce. Możesz pobrać raport i przesłać go rodzicowi lub nauczycielowi.', 'Прогресс хранится в этом браузере. Можно скачать отчёт и отправить родителю или учителю.')) + '</p>' +
+    '<div class="actions"><button class="btn" type="button" id="copy-report">' + t(P('Kopiuj raport', 'Скопировать отчёт')) + '</button>' +
+    '<button class="btn" type="button" id="download-report">' + t(P('Pobierz TXT', 'Скачать TXT')) + '</button></div>' +
+    '<p id="report-status" class="small" role="status"></p><details class="details-box"><summary>' + t(P('Pokaż tekst raportu', 'Показать текст отчёта')) + '</summary>' +
+    '<textarea id="report-text" readonly></textarea></details></section>';
+  document.getElementById('report-text').value = report;
+  document.getElementById('copy-report').addEventListener('click', async function () {
+    const status = document.getElementById('report-status');
+    try {
+      await navigator.clipboard.writeText(report);
+      status.innerHTML = t(P('Raport skopiowany.', 'Отчёт скопирован.'));
+    } catch (error) {
+      const field = document.getElementById('report-text');
+      field.focus();
+      field.select();
+      field.setSelectionRange(0, report.length);
+      status.innerHTML = t(P('Tekst jest zaznaczony. Skopiuj go lub pobierz TXT.', 'Текст выделен. Скопируй его или скачай TXT.'));
+    }
+  });
+  document.getElementById('download-report').addEventListener('click', function () {
+    const url = URL.createObjectURL(new Blob([report], {type: 'text/plain;charset=utf-8'}));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'Fizyka_Postep.txt';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 30000);
+  });
+}
+function refreshLanguage() {
+  document.body.classList.toggle('pl-only', !state.bilingual);
+  language.setAttribute('aria-pressed', String(state.bilingual));
+  language.textContent = state.bilingual ? 'PL + RU' : 'PL';
+}
+function renderRoute(moveFocus) {
+  const route = location.hash.slice(1);
+  const lesson = lessons.find(function (item) { return item.id === route; });
+  const navContents = document.getElementById('nav-contents');
+  const navPrizes = document.getElementById('nav-prizes');
+  navContents.removeAttribute('aria-current');
+  navPrizes.removeAttribute('aria-current');
+  if (lesson) renderLesson(lesson);
+  else if (route === 'nagrody') {
+    if (clock.running) stopTimer('hidden');
+    navPrizes.setAttribute('aria-current', 'page');
+    renderBadges();
+  } else {
+    navContents.setAttribute('aria-current', 'page');
+    renderHome();
+  }
+  refreshLanguage();
+  refreshScore();
+  if (route !== 'nagrody' && clock.reason !== 'idle') startTimer();
+  document.getElementById('toggle-timer')?.addEventListener('click', toggleTimer);
+  document.getElementById('end-timer')?.addEventListener('click', endTimer);
+  refreshTimer();
+  save();
+  if (moveFocus) {
+    screen.querySelector('h1')?.focus({preventScroll: true});
+    window.scrollTo(0, 0);
+  }
+}
+for (const eventName of ['pointerdown', 'touchmove', 'wheel', 'keydown', 'click', 'input']) {
+  window.addEventListener(eventName, registerStudyActivity, {capture: true, passive: true});
+}
+function resumeTimer() {
+  if (clock.reason !== 'idle') startTimer();
+  refreshTimer();
+}
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden && clock.running) {
+    confirmStudyInterval();
+    if (clock.running) stopTimer('hidden');
+  } else if (!document.hidden) resumeTimer();
+});
+window.addEventListener('blur', function () {
+  clock.windowFocused = false;
+  if (clock.running) {
+    confirmStudyInterval();
+    if (clock.running) stopTimer('hidden');
+  }
+});
+window.addEventListener('focus', function () {
+  clock.windowFocused = true;
+  resumeTimer();
+});
+window.addEventListener('pagehide', function () {
+  if (clock.running) {
+    confirmStudyInterval();
+    if (clock.running) stopTimer('hidden');
+  }
+});
+window.addEventListener('pageshow', function (event) { if (event.persisted) resumeTimer(); });
+window.addEventListener('hashchange', function () { renderRoute(true); });
+language.addEventListener('click', function () {
+  state.bilingual = !state.bilingual;
+  refreshLanguage();
+  save();
+});
+window.setInterval(function () {
+  if (clock.running && Date.now() - clock.lastActivity >= idleMs) stopTimer('idle');
+  else refreshTimer();
+}, 1000);
+state.rewardRulesSince = state.rewardRulesSince || dayKey();
+renderRoute(false);
