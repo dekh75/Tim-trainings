@@ -404,6 +404,25 @@ function powerDemo() {
     '<div class="demo-output"><span>' + t(P('Prąd I = P / 230 V', 'Ток I = P / 230 В')) + '</span><strong id="power-i">4,35 A</strong></div>' +
     '<div class="demo-result" id="power-note" role="status"></div></section>';
 }
+function loadDemo() {
+  const appliances = [
+    P('Czajnik · 1500 W', 'Чайник · 1500 Вт'),
+    P('Suszarka · 1800 W', 'Фен · 1800 Вт'),
+    P('Pralka · 2300 W', 'Стиральная машина · 2300 Вт'),
+    P('Telewizor · 300 W', 'Телевизор · 300 Вт'),
+    P('Żarówka · 60 W', 'Лампочка · 60 Вт')
+  ];
+  return '<section class="demo"><h3>' + t(P('Symulacja: obciążenie obwodu', 'Симуляция: нагрузка на цепь')) + '</h3>' +
+    '<p class="small">' + t(P('Zaznacz urządzenia. Obliczymy łączną moc i prąd dla 230 V. To model z zadania — nie sprawdzaj obwodu w domu.', 'Отметь приборы. Мы вычислим суммарную мощность и ток при 230 В. Это учебная модель — не проверяй цепь дома.')) + '</p>' +
+    '<div class="demo-controls">' + appliances.map(function (label, index) {
+      const watts = [1500, 1800, 2300, 300, 60][index];
+      return '<label class="small"><input type="checkbox" data-appliance data-watts="' + watts + '"> ' + t(label) + '</label>';
+    }).join('') +
+    '<label><span>' + t(P('Próg bezpiecznika w przykładzie', 'Порог предохранителя в примере')) + '</span><select id="load-limit"><option value="10">10 A</option><option value="16" selected>16 A</option></select></label></div>' +
+    '<div class="demo-output"><span>' + t(P('Łączna moc', 'Суммарная мощность')) + '</span><strong><output id="load-power">0</output> W</strong></div>' +
+    '<div class="demo-output"><span>' + t(P('Prąd I = P / 230 V', 'Ток I = P / 230 В')) + '</span><strong id="load-current">0 A</strong></div>' +
+    '<div class="demo-result" id="load-note" role="status"></div></section>';
+}
 function magnetDemo() {
   return '<section class="demo"><h3>' + t(P('Symulacja: bieguny magnesów', 'Симуляция: полюса магнитов')) + '</h3>' +
     '<p class="small">' + t(P('Wybierz bieguny skierowane do siebie.', 'Выбери полюса, обращённые друг к другу.')) + '</p>' +
@@ -431,6 +450,7 @@ function demoMarkup(type) {
   if (type === 'ohm') return ohmDemo();
   if (type === 'circuit') return circuitDemo();
   if (type === 'power') return powerDemo();
+  if (type === 'load') return loadDemo();
   if (type === 'magnets') return magnetDemo();
   if (type === 'coil') return coilDemo();
   if (type === 'motor') return motorDemo();
@@ -477,6 +497,25 @@ function bindDemo(type) {
         : t(P('To tylko obliczenie: I = P / U. Nie wykonuj pomiarów w gniazdku.', 'Это только расчёт: I = P / U. Не измеряй ток в розетке.'));
     }
     input.addEventListener('input', update);
+    update();
+  }
+  if (type === 'load') {
+    const checks = Array.from(document.querySelectorAll('[data-appliance]'));
+    const limit = document.getElementById('load-limit');
+    function update() {
+      const power = checks.reduce(function (total, input) {
+        return total + (input.checked ? Number(input.dataset.watts) : 0);
+      }, 0);
+      const current = power / 230;
+      const threshold = Number(limit.value);
+      document.getElementById('load-power').textContent = String(power);
+      document.getElementById('load-current').textContent = current.toLocaleString('pl-PL', {maximumFractionDigits: 2}) + ' A';
+      document.getElementById('load-note').innerHTML = current > threshold
+        ? t(P('W tym uproszczonym przykładzie prąd przekracza ' + threshold + ' A — zabezpieczenie powinno przerwać obwód. Nie testuj tego w domu.', 'В этой упрощённой задаче ток превышает ' + threshold + ' А — защита должна разомкнуть цепь. Не проверяй это дома.'))
+        : t(P('W przykładzie prąd nie przekracza wybranego progu. Prawdziwą instalację ocenia elektryk.', 'В примере ток не превышает выбранный порог. Реальную проводку проверяет электрик.'));
+    }
+    checks.forEach(function (input) { input.addEventListener('change', update); });
+    limit.addEventListener('change', update);
     update();
   }
   if (type === 'magnets') {
