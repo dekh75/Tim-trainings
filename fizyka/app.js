@@ -288,16 +288,17 @@ function endTimer() {
   save();
 }
 function sessionCard() {
-  return '<section class="card session" aria-labelledby="session-title">' +
-    '<h2 id="session-title">' + t(P('Krótka sesja', 'Короткий подход')) + '</h2>' +
-    '<div class="clock"><strong id="timer-clock">0:00</strong><span> / 15:00</span></div>' +
+  return '<section class="card study-dashboard" aria-labelledby="session-title">' +
+    '<div class="study-clock-block"><div class="study-heading"><h2 id="session-title">' + t(P('Krótki trening', 'Короткий подход')) + '</h2>' +
+    '<div class="clock"><strong id="timer-clock">0:00</strong><span> / 15:00</span></div></div>' +
     '<progress class="bar" id="time-bar" max="900" value="0" aria-label="Czas sesji"></progress>' +
-    '<p class="small">' + t(P('Zaliczony czas: ', 'Засчитано: ')) + '<strong id="timer-confirmed">0:00</strong></p>' +
-    '<p class="session-status" id="timer-status" role="status"></p>' +
-    '<div class="actions"><button class="btn primary" id="toggle-timer" type="button"></button>' +
+    '<div class="study-meta"><span class="confirmed-label">' + t(P('W tym podejściu:', 'В этом подходе:')) + ' <strong id="timer-confirmed">0:00</strong></span>' +
+    '<p class="session-status" id="timer-status" role="status"></p></div>' +
+    '<p id="timer-today" class="small timed-note"></p></div>' +
+    '<div class="actions study-controls"><button class="btn primary" id="toggle-timer" type="button"></button>' +
     '<button class="btn" id="end-timer" type="button">' + t(P('Zakończ', 'Завершить')) + '</button></div>' +
-    '<p id="timer-today" class="small timed-note"></p>' +
-    '<p class="warn storage" hidden>' + t(P('Ta przeglądarka może nie zapisywać postępu po zamknięciu.', 'Этот браузер может не сохранить прогресс после закрытия.')) + '</p>' +
+    '<div class="study-statistics">' + metrics() + '<p class="penalty-notice warn small" hidden></p></div>' +
+    '<p class="warn storage small study-storage" hidden>' + t(P('Ta przeglądarka może nie zapisywać postępu po zamknięciu.', 'Этот браузер может не сохранить прогресс после закрытия.')) + '</p>' +
     '</section>';
 }
 function metrics() {
@@ -360,24 +361,130 @@ function renderHome() {
     lessons.find(function (lesson) { return !collected(lesson); }) || lessons[lessons.length - 1];
   const button = state.lastLesson && !collected(resume) ? P('Wróć do lekcji', 'Вернуться к уроку') :
     collected(resume) ? P('Powtórz', 'Повторить') : P('Otwórz lekcję', 'Открыть урок');
-  screen.innerHTML = '<section class="hero"><div>' +
+  screen.innerHTML = sessionCard() +
+    '<section class="hero"><div>' +
     '<h1 id="home-title" tabindex="-1">' + t(P('Fizyka w krótkich sesjach', 'Физика короткими подходами')) + '</h1>' +
     '<p>' + t(P('Elektryczność i magnetyzm bez nauki na pamięć: krótkie wyjaśnienia, przykłady, symulacje i pytania po polsku.', 'Электричество и магнетизм без зубрёжки: простые объяснения, примеры, симуляции и вопросы по-польски.')) + '</p>' +
     '<div class="actions"><a class="btn gold" href="#' + esc(resume.id) + '">' + t(button) + '</a><a class="btn" href="#silnik">' + t(P('Od prądu do silnika', 'От тока к двигателю')) + '</a></div>' +
-    '</div><div class="hero-symbol" aria-hidden="true">Ω ∿ ↻</div></section>' +
-    '<div class="layout"><section><div class="section-head"><h2 id="outline-title">' + t(P('Spis treści', 'Оглавление')) + '</h2>' +
-    '<p>' + t(P('Tematy 11–17 z działu „Elektryczność i magnetyzm” oraz powtórzenie. Każda odpowiedź ma podpowiedź i wyjaśnienie.', 'Темы 11–17 из раздела «Электричество и магнетизм» и повторение. В каждом задании есть подсказка и объяснение.')) + '</p></div>' +
-    '<section class="card">' + outline() + '</section></section><aside>' + sessionCard() +
-    '<section class="card overview"><h2>' + t(P('Twój postęp', 'Твой прогресс')) + '</h2>' + metrics() +
-    '<p class="penalty-notice warn small" hidden></p><div class="actions"><a class="btn" href="#nagrody">' + t(P('Zobacz odznaki', 'Посмотреть награды')) + '</a></div>' + storageNote + '</section>' +
-    rulesCard() + '</aside></div>';
+    '</div></section>' +
+    '<section class="section-head"><h2 id="outline-title">' + t(P('Spis treści', 'Оглавление')) + '</h2>' +
+    '<p>' + t(P('Tematy 11–17 z działu „Elektryczność i magnetyzm” oraz powtórzenie. Każda odpowiedź ma podpowiedź i wyjaśnienie.', 'Темы 11–17 из раздела «Электричество и магнетизм» и повторение. В каждом задании есть подсказка и объяснение.')) + '</p></section>' +
+    '<section class="card course-outline">' + outline() + '</section>' +
+    '<details class="card rules-details"><summary>' + t(P('Jak zdobywać nagrody?', 'Как получать награды?')) + '</summary>' + rulesCard() + '</details>';
+}
+const teachingAids = {
+  'opor': {
+    idea: P('Wyobraź sobie wąskie przejście na stadion: naraz przejdzie przez nie mniej osób. Opór podobnie utrudnia przepływ ładunków. Przy tym samym napięciu większy opór oznacza mniejszy prąd.', 'Представь узкий проход на стадионе: за раз через него пройдёт меньше людей. Сопротивление так же мешает движению зарядов. При одинаковом напряжении большее сопротивление означает меньший ток.'),
+    caption: P('Szeroki przepływ i zwężenie: większy opór ogranicza prąd.', 'Широкий поток и сужение: большее сопротивление ограничивает ток.'),
+    svg: `<svg viewBox="0 0 640 170" role="img" aria-label="Dwa kanały o różnej szerokości">
+      <rect x="18" y="12" width="604" height="146" rx="18" fill="#f1f7fa"/>
+      <path d="M70 82H270" stroke="#83c2d8" stroke-width="54" stroke-linecap="round"/>
+      <path d="M370 82H570" stroke="#83c2d8" stroke-width="22" stroke-linecap="round"/>
+      <path d="M95 82h68m-17-13 17 13-17 13M190 82h52m-17-13 17 13-17 13" fill="none" stroke="#145b7a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M408 82h58m-17-13 17 13-17 13" fill="none" stroke="#145b7a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="318" cy="82" r="28" fill="#f4ca70"/><text x="318" y="90" text-anchor="middle" font-size="24" font-weight="800" fill="#123954">R</text>
+      <text x="170" y="35" text-anchor="middle" font-size="18" font-weight="700" fill="#123954">mały opór / малое R</text>
+      <text x="470" y="35" text-anchor="middle" font-size="18" font-weight="700" fill="#123954">większy opór / большее R</text>
+    </svg>`
+  },
+  'pomiar-oporu': {
+    idea: P('Opór wyznaczamy z pomiaru: R = U / I. Amperomierz włączamy w szereg, a woltomierz — równolegle do badanego elementu.', 'Сопротивление находим по измерениям: R = U / I. Амперметр включаем последовательно, а вольтметр — параллельно исследуемому элементу.'),
+    caption: P('A mierzy prąd w obwodzie, V mierzy napięcie na oporniku.', 'A измеряет ток в цепи, V — напряжение на резисторе.'),
+    svg: `<svg viewBox="0 0 640 190" role="img" aria-label="Obwód z amperomierzem i woltomierzem">
+      <rect x="18" y="12" width="604" height="166" rx="18" fill="#f1f7fa"/>
+      <path d="M100 135V48H170M214 48H280M380 48H520V135H100" fill="none" stroke="#356d83" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="192" cy="48" r="22" fill="#fff" stroke="#356d83" stroke-width="5"/><text x="192" y="56" text-anchor="middle" font-size="22" font-weight="800" fill="#123954">A</text>
+      <rect x="280" y="30" width="100" height="36" rx="5" fill="#f4ca70" stroke="#a6771d" stroke-width="4"/><text x="330" y="55" text-anchor="middle" font-size="22" font-weight="800" fill="#123954">R</text>
+      <path d="M280 48V115H380V48" fill="none" stroke="#8aa7b4" stroke-width="4"/>
+      <circle cx="330" cy="115" r="20" fill="#fff" stroke="#356d83" stroke-width="5"/><text x="330" y="122" text-anchor="middle" font-size="21" font-weight="800" fill="#123954">V</text>
+      <path d="M82 75v36m12-36v36" stroke="#bc4e4b" stroke-width="5"/><text x="62" y="101" font-size="19" font-weight="800" fill="#123954">+</text>
+      <text x="460" y="105" font-size="19" font-weight="700" fill="#145b7a">I →</text>
+    </svg>`
+  },
+  'sieć-domowa': {
+    idea: P('Bateria przesuwa ładunki w jedną stronę. W gniazdku kierunek prądu szybko się zmienia — to prąd przemienny. W Polsce napięcie skuteczne sieci wynosi 230 V.', 'Батарейка направляет заряды в одну сторону. В розетке направление тока быстро меняется — это переменный ток. В Польше действующее напряжение сети — 230 В.'),
+    caption: P('Prąd stały płynie w jedną stronę; napięcie przemienne zmienia kierunek.', 'Постоянный ток течёт в одну сторону; переменное напряжение меняет направление.'),
+    svg: `<svg viewBox="0 0 640 180" role="img" aria-label="Porównanie prądu stałego i przemiennego">
+      <rect x="18" y="12" width="604" height="156" rx="18" fill="#f1f7fa"/>
+      <text x="90" y="48" font-size="20" font-weight="800" fill="#123954">— →</text>
+      <path d="M85 92H550" stroke="#356d83" stroke-width="4"/><path d="M190 92v-30m14 30V62" stroke="#bc4e4b" stroke-width="5"/>
+      <text x="130" y="145" font-size="19" font-weight="700" fill="#123954">bateria / батарейка</text>
+      <path d="M85 92 C125 22 165 22 205 92 S285 162 325 92 S405 22 445 92 S525 162 565 92" fill="none" stroke="#d07b24" stroke-width="6" stroke-linecap="round"/>
+      <text x="430" y="46" font-size="20" font-weight="800" fill="#123954">~ 230 V</text>
+      <text x="445" y="145" font-size="19" font-weight="700" fill="#123954">gniazdko / розетка</text>
+    </svg>`
+  },
+  'ochrona': {
+    idea: P('Trzy różne zadania: bezpiecznik odłącza zbyt duży prąd, УЗО reaguje na jego upływ, a UPS daje urządzeniom krótki zapas energii.', 'У этих устройств разные задачи: предохранитель отключает слишком большой ток, УЗО реагирует на утечку, а ИБП ненадолго питает приборы от аккумулятора.'),
+    caption: P('Bezpiecznik chroni instalację, УЗО — przy wykryciu upływu, UPS podtrzymuje zasilanie.', 'Предохранитель защищает проводку, УЗО реагирует на утечку, ИБП поддерживает питание.'),
+    svg: `<svg viewBox="0 0 640 170" role="img" aria-label="Trzy symbole zabezpieczeń elektrycznych">
+      <rect x="18" y="12" width="604" height="146" rx="18" fill="#f1f7fa"/>
+      <rect x="65" y="48" width="120" height="72" rx="14" fill="#fff" stroke="#9bb6c1" stroke-width="3"/><path d="M95 84h22l14-18 17 36 14-18h12" fill="none" stroke="#bc4e4b" stroke-width="5" stroke-linejoin="round"/><text x="125" y="145" text-anchor="middle" font-size="17" font-weight="700" fill="#123954">I za duży / ток велик</text>
+      <rect x="260" y="48" width="120" height="72" rx="14" fill="#fff" stroke="#9bb6c1" stroke-width="3"/><text x="320" y="90" text-anchor="middle" font-size="23" font-weight="800" fill="#123954">I₁ ≠ I₂</text><text x="320" y="145" text-anchor="middle" font-size="17" font-weight="700" fill="#123954">УЗО / RCD</text>
+      <rect x="455" y="48" width="120" height="72" rx="14" fill="#fff" stroke="#9bb6c1" stroke-width="3"/><rect x="492" y="67" width="46" height="34" rx="5" fill="#f4ca70" stroke="#a6771d" stroke-width="3"/><path d="M515 67v-10m-9 10V57" stroke="#123954" stroke-width="3"/><text x="515" y="145" text-anchor="middle" font-size="17" font-weight="700" fill="#123954">UPS / ИБП</text>
+    </svg>`
+  },
+  'magnesy': {
+    idea: P('Ten sam biegun odpycha, różne bieguny przyciągają. Igła kompasu to mały magnes, który ustawia się w polu magnetycznym Ziemi.', 'Одинаковые полюса отталкиваются, разные притягиваются. Стрелка компаса — маленький магнит, который ориентируется в магнитном поле Земли.'),
+    caption: P('Dwa bieguny N skierowane ku sobie odpychają się.', 'Два обращённых друг к другу полюса N отталкиваются.'),
+    svg: `<svg viewBox="0 0 640 170" role="img" aria-label="Oddziaływanie jednakowych biegunów magnesów">
+      <rect x="18" y="12" width="604" height="146" rx="18" fill="#f1f7fa"/>
+      <rect x="90" y="58" width="180" height="56" rx="9" fill="#bc4e4b"/><rect x="180" y="58" width="90" height="56" rx="0" fill="#347ca0"/>
+      <rect x="370" y="58" width="90" height="56" fill="#347ca0"/><rect x="460" y="58" width="90" height="56" rx="9" fill="#bc4e4b"/>
+      <text x="135" y="94" text-anchor="middle" font-size="25" font-weight="800" fill="#fff">S</text><text x="225" y="94" text-anchor="middle" font-size="25" font-weight="800" fill="#fff">N</text>
+      <text x="415" y="94" text-anchor="middle" font-size="25" font-weight="800" fill="#fff">N</text><text x="505" y="94" text-anchor="middle" font-size="25" font-weight="800" fill="#fff">S</text>
+      <path d="M300 86h-32m20-14-20 14 20 14M340 86h32m-20-14 20 14-20 14" fill="none" stroke="#145b7a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`
+  },
+  'prad-magnetyzm': {
+    idea: P('Przez przewód płynie prąd — wokół niego powstaje pole magnetyczne. Jeśli nawiniemy przewód na żelazny rdzeń, otrzymamy mocniejszy elektromagnes.', 'Когда по проводу идёт ток, вокруг него появляется магнитное поле. Если намотать провод на железный сердечник, получится более сильный электромагнит.'),
+    caption: P('Cewka z prądem i żelaznym rdzeniem działa jak elektromagnes.', 'Катушка с током и железным сердечником работает как электромагнит.'),
+    svg: `<svg viewBox="0 0 640 170" role="img" aria-label="Cewka z rdzeniem tworzy elektromagnes">
+      <rect x="18" y="12" width="604" height="146" rx="18" fill="#f1f7fa"/>
+      <rect x="190" y="71" width="260" height="28" rx="14" fill="#8f9da3"/><path d="M205 50c0 65 24 65 24 0s24-65 24 0 24 65 24 0 24-65 24 0 24 65 24 0 24-65 24 0 24 65 24 0 24-65 24 0" fill="none" stroke="#bc4e4b" stroke-width="7"/>
+      <text x="180" y="91" text-anchor="end" font-size="23" font-weight="800" fill="#347ca0">N</text><text x="460" y="91" font-size="23" font-weight="800" fill="#bc4e4b">S</text>
+      <path d="M105 85h60m-18-14 18 14-18 14M535 85h-60m18-14-18 14 18 14" fill="none" stroke="#145b7a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`
+  },
+  'silnik': {
+    idea: P('Magnes działa siłą na przewód z prądem. W silniku ta siła obraca ramkę — energia elektryczna zamienia się w ruch.', 'Магнит действует силой на провод с током. В электродвигателе эта сила вращает рамку — электрическая энергия превращается в движение.'),
+    caption: P('Prąd w ramce i pole magnesu wprawiają ramkę w obrót.', 'Ток в рамке и магнитное поле заставляют рамку вращаться.'),
+    svg: `<svg viewBox="0 0 640 180" role="img" aria-label="Ramka z prądem obraca się między biegunami magnesu">
+      <rect x="18" y="12" width="604" height="156" rx="18" fill="#f1f7fa"/>
+      <path d="M100 45v90h80V45" fill="none" stroke="#347ca0" stroke-width="24" stroke-linecap="round"/><text x="140" y="98" text-anchor="middle" font-size="23" font-weight="800" fill="#fff">N</text>
+      <path d="M460 45v90h80V45" fill="none" stroke="#bc4e4b" stroke-width="24" stroke-linecap="round"/><text x="500" y="98" text-anchor="middle" font-size="23" font-weight="800" fill="#fff">S</text>
+      <path d="M250 45h140v90H250z" fill="none" stroke="#d07b24" stroke-width="8" stroke-linejoin="round"/><path d="M250 84h40m-12-13 12 13-12 13M390 101h-40m12-13-12 13 12 13" fill="none" stroke="#145b7a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M282 37a82 55 0 0 1 125 35" fill="none" stroke="#3b8c63" stroke-width="5" stroke-linecap="round"/><path d="m402 59 7 15-16-3" fill="none" stroke="#3b8c63" stroke-width="5" stroke-linejoin="round"/>
+    </svg>`
+  },
+  'powtorzenie': {
+    idea: P('Połącz rozdziały w jedną historię: napięcie i opór pomagają obliczyć prąd; prąd może wytworzyć pole magnetyczne; pole wprawia silnik w ruch.', 'Собери темы в одну цепочку: по напряжению и сопротивлению находят ток; ток создаёт магнитное поле; поле приводит двигатель в движение.'),
+    caption: P('Od napięcia i oporu — przez prąd i pole magnetyczne — do ruchu.', 'От напряжения и сопротивления — через ток и магнитное поле — к движению.'),
+    svg: `<svg viewBox="0 0 640 160" role="img" aria-label="Łańcuch pojęć od napięcia do ruchu">
+      <rect x="18" y="12" width="604" height="136" rx="18" fill="#f1f7fa"/>
+      <rect x="42" y="50" width="112" height="58" rx="14" fill="#fff" stroke="#9bb6c1" stroke-width="3"/><text x="98" y="86" text-anchor="middle" font-size="21" font-weight="800" fill="#123954">U / R</text>
+      <path d="M164 79h42m-14-13 14 13-14 13" fill="none" stroke="#145b7a" stroke-width="5"/>
+      <rect x="214" y="50" width="100" height="58" rx="14" fill="#fff" stroke="#9bb6c1" stroke-width="3"/><text x="264" y="86" text-anchor="middle" font-size="21" font-weight="800" fill="#123954">I</text>
+      <path d="M324 79h42m-14-13 14 13-14 13" fill="none" stroke="#145b7a" stroke-width="5"/>
+      <rect x="374" y="50" width="100" height="58" rx="14" fill="#fff" stroke="#9bb6c1" stroke-width="3"/><text x="424" y="86" text-anchor="middle" font-size="21" font-weight="800" fill="#123954">B</text>
+      <path d="M484 79h42m-14-13 14 13-14 13" fill="none" stroke="#145b7a" stroke-width="5"/>
+      <rect x="534" y="50" width="72" height="58" rx="14" fill="#f4ca70" stroke="#d5aa4a" stroke-width="3"/><text x="570" y="88" text-anchor="middle" font-size="28" font-weight="800" fill="#123954">↻</text>
+    </svg>`
+  }
+};
+function lessonVisual(lesson) {
+  const aid = teachingAids[lesson.id] || teachingAids['powtorzenie'];
+  return '<figure class="lesson-visual">' + aid.svg + '<figcaption>' + t(aid.caption) + '</figcaption></figure>';
 }
 function explanation(lesson) {
-  return '<section class="card"><h2>' + t(P('Zrozum temat', 'Разберись в теме')) + '</h2>' +
-    '<p class="goal">' + t(lesson.goal) + '</p>' +
+  const aid = teachingAids[lesson.id] || teachingAids['powtorzenie'];
+  return '<section class="card lesson-explainer"><h2>' + t(P('Najpierw prosto', 'Сначала просто')) + '</h2>' +
+    '<p class="simple-explanation">' + t(aid.idea) + '</p>' + lessonVisual(lesson) +
+    '<details class="more-explanation"><summary>' + t(P('Chcesz poznać szczegóły? Otwórz wyjaśnienie krok po kroku.', 'Хочешь разобраться подробнее? Открой объяснение шаг за шагом.')) + '</summary>' +
+    '<div class="more-explanation-body"><p class="goal">' + t(lesson.goal) + '</p>' +
     lesson.sections.map(function (section) {
       return '<section class="explain"><h3>' + t(section.title) + '</h3><p>' + t(section.text) + '</p></section>';
-    }).join('') +
+    }).join('') + '</div></details>' +
     '<div class="example"><strong>' + t(P('Przykład', 'Пример')) + '</strong><p>' + t(lesson.example) + '</p></div></section>';
 }
 function ohmDemo() {
@@ -694,16 +801,14 @@ function renderLesson(lesson) {
   state.lastLesson = lesson.id;
   screen.innerHTML = '<div class="breadcrumb"><a href="#spis">' + t(P('Spis treści', 'Оглавление')) + '</a><span aria-hidden="true">›</span>' +
     '<span>' + t(P('Temat ' + (index + 1) + ' z ' + lessons.length, 'Тема ' + (index + 1) + ' из ' + lessons.length)) + '</span></div>' +
-    '<header class="lesson-header"><div><h1 id="lesson-title" tabindex="-1">' + t(lesson.title) + '</h1><p>' + t(lesson.intro) + '</p>' +
-    '<p class="small">' + t(P('Podręcznik · s. ' + lesson.pages, 'Учебник · стр. ' + lesson.pages)) + '</p></div><span class="stamp" aria-hidden="true">' + esc(lesson.mark) + '</span></header>' +
-    '<div class="lesson-layout"><aside>' + sessionCard() +
-    '<section class="card overview"><h2>' + t(P('Twój postęp', 'Твой прогресс')) + '</h2>' + metrics() +
-    '<p class="penalty-notice warn small" hidden></p><div class="actions"><a class="btn" href="#nagrody">' + t(P('Kolekcja', 'Коллекция')) + '</a></div></section></aside>' +
-    '<div class="lesson-copy">' + explanation(lesson) +
+    sessionCard() +
+    '<header class="lesson-header"><span class="lesson-mark" aria-hidden="true">' + esc(lesson.mark) + '</span><h1 id="lesson-title" tabindex="-1">' + t(lesson.title) + '</h1>' +
+    '<p>' + t(lesson.intro) + '</p><p class="small">' + t(P('Podręcznik · s. ' + lesson.pages, 'Учебник · стр. ' + lesson.pages)) + '</p></header>' +
+    '<article class="lesson-copy">' + explanation(lesson) +
     (lesson.demo ? '<section class="card"><h2>' + t(P('Sprawdź na symulacji', 'Проверь на симуляции')) + '</h2>' + demoMarkup(lesson.demo) + '</section>' : '') +
     quizMarkup(lesson) + speakingCard(lesson) +
     '<section class="claim card"><div><h3>' + t(lesson.badge) + '</h3><p class="small" id="claim-status" role="status"></p></div><button id="claim-badge" class="btn gold" type="button"></button></section>' +
-    lessonNav(lesson) + '</div></div>';
+    lessonNav(lesson) + '</article>';
   if (lesson.demo) bindDemo(lesson.demo);
   lesson.questions.forEach(function (_, questionIndex) { paintQuestion(lesson, questionIndex); });
   bindSpeaking(lesson);
